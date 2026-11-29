@@ -16,7 +16,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase.js'
 import { currentUser, updateUserProfile } from '../utils/storage.js'
-import { usersByNick, allUsersList, sendPrivateMessage, initForumListeners } from '../forumStore.js'
+import { usersByNick, allUsersList, initForumListeners } from '../forumStore.js'
 import { computeBotMove, detectOpening } from '../utils/botEngine.js'
 
 const emit = defineEmits(['open-bots', 'open-profile', 'open-forum'])
@@ -289,7 +289,6 @@ const createSeekWithColor = async (chosenColor) => {
   isCreateModalOpen.value = false
 
   if (!currentUser.value) {
-    // Для неавторизованого гостя одразу запускаємо швидкий підбір суперника
     startInstantSimulatedMatch({
       opponentNick: 'MinaIbrahimMaher',
       opponentElo: 1113,
@@ -362,7 +361,6 @@ const handleAcceptSeek = async (seek) => {
     return
   }
 
-  // Якщо це демонстраційний гравець з лобі — одразу запускаємо партію 1-в-1
   if (seek.isBotMatchmaking || !currentUser.value) {
     startInstantSimulatedMatch({
       opponentNick: seek.creatorNick,
@@ -376,7 +374,6 @@ const handleAcceptSeek = async (seek) => {
     return
   }
 
-  // Реальний PvP матч через Firestore
   try {
     const creatorPlaysWhite =
       seek.color === 'w' ? true : seek.color === 'b' ? false : Math.random() < 0.5
@@ -450,12 +447,18 @@ const handleAcceptSeek = async (seek) => {
 const sendDirectChallengeToFriend = async (friend) => {
   isFriendChallengeOpen.value = false
   if (currentUser.value) {
-    await sendPrivateMessage({
-      senderNick: myPlayerNick.value,
-      recipientNick: friend.nickname,
-      title: `⚔️ Виклик на шахову партію (${seekForm.minutes}+${seekForm.increment})`,
-      content: `Привіт! Я кинув тобі виклик у шахи (${seekForm.minutes} хв + ${seekForm.increment} сек). Заходь у «Грати Онлайн»!`
-    })
+    try {
+      await addDoc(collection(db, 'forum_conversations'), {
+        participants: [myPlayerNick.value.toLowerCase(), friend.nickname.toLowerCase()],
+        senderNick: myPlayerNick.value,
+        recipientNick: friend.nickname,
+        title: `⚔️ Виклик на шахову партію (${seekForm.minutes}+${seekForm.increment})`,
+        content: `Привіт! Я кинув тобі виклик у шахи (${seekForm.minutes} хв + ${seekForm.increment} сек). Заходь у «Грати Онлайн»!`,
+        createdAt: serverTimestamp()
+      })
+    } catch {
+      // Ігноруємо помилку надсилання сповіщення
+    }
   }
   startInstantSimulatedMatch({
     opponentNick: friend.nickname,
@@ -1000,7 +1003,7 @@ const filteredFriendsList = computed(() => {
           </button>
         </div>
 
-        <!-- Вкладка 2: Жива таблиця викликів «Лобі» (як на 0:00–0:03 відео 1) -->
+        <!-- Вкладка 2: Жива таблиця викликів «Лобі» -->
         <div v-else-if="lobbyTab === 'lobby'" class="lobby-table-wrap">
           <table class="seeks-table">
             <thead>
@@ -1047,7 +1050,7 @@ const filteredFriendsList = computed(() => {
         </div>
       </div>
 
-      <!-- Права колонка кнопок (1-в-1 як у Lichess на 1-му відео) -->
+      <!-- Права колонка кнопок -->
       <aside class="lobby-right-actions">
         <button type="button" class="side-action-card primary" @click="isCreateModalOpen = true">
           <span class="sa-icon">⚔️</span>
@@ -1114,7 +1117,7 @@ const filteredFriendsList = computed(() => {
               </div>
             </div>
 
-            <!-- ПОПОВЕР ПРОФІЛЮ СУПЕРНИКА (1-в-1 як на 0:22–0:30 відео 2) -->
+            <!-- ПОПОВЕР ПРОФІЛЮ СУПЕРНИКА -->
             <div
               v-if="showOpponentCard"
               class="opponent-profile-popover"
@@ -1347,7 +1350,7 @@ const filteredFriendsList = computed(() => {
             </div>
           </div>
 
-          <!-- Стартовий VS-банер (як на 0:01 відео 2) -->
+          <!-- Стартовий VS-банер -->
           <div v-if="showVsBanner" class="vs-splash-overlay">
             <div class="vs-card top-c">
               <div class="vs-ava">{{ topPlayer.nick.charAt(0).toUpperCase() }}</div>
@@ -1366,7 +1369,7 @@ const filteredFriendsList = computed(() => {
             </div>
           </div>
 
-          <!-- Оверлей кінця партії (1-в-1 як на 1:11–1:13 відео 2) -->
+          <!-- Оверлей кінця партії -->
           <div v-if="gameMeta.status === 'finished'" class="result-modal-overlay">
             <div class="result-card-chesscom">
               <div class="rc-header">
@@ -1483,7 +1486,7 @@ const filteredFriendsList = computed(() => {
         </div>
       </div>
 
-      <!-- Права панель (Граємо / Чат / Інформація як на 2-му відео) -->
+      <!-- Права панель (Граємо / Чат / Інформація) -->
       <aside class="right-match-sidebar">
         <div class="match-tabs-top">
           <button
@@ -1533,7 +1536,7 @@ const filteredFriendsList = computed(() => {
           </div>
         </div>
 
-        <!-- Вкладка 2: Чат (як на 0:12 відео 2) -->
+        <!-- Вкладка 2: Чат -->
         <div v-else-if="rightTab === 'chat'" class="match-tab-content chat-mode">
           <div class="chat-messages-box">
             <div v-for="msg in gameMeta.chat" :key="msg.id" class="chat-item">
@@ -1550,7 +1553,7 @@ const filteredFriendsList = computed(() => {
           </form>
         </div>
 
-        <!-- Вкладка 3: Інформація (як на 0:14 відео 2) -->
+        <!-- Вкладка 3: Інформація -->
         <div v-else class="match-tab-content info-mode">
           <div class="info-block">
             <div class="info-title">
@@ -1609,7 +1612,7 @@ const filteredFriendsList = computed(() => {
       </aside>
     </div>
 
-    <!-- ==================== МОДАЛКА «СТВОРИТИ ЗАПИТ НА ГРУ» (1-в-1 ЯК НА 1-МУ ВІДЕО LICHESS) ==================== -->
+    <!-- ==================== МОДАЛКА «СТВОРИТИ ЗАПИТ НА ГРУ» ==================== -->
     <div v-if="isCreateModalOpen" class="modal-backdrop" @click.self="isCreateModalOpen = false">
       <div class="lichess-seek-modal">
         <div class="lsm-head">
@@ -1683,7 +1686,6 @@ const filteredFriendsList = computed(() => {
             <span>+{{ seekForm.ratingMaxOffset }}</span>
           </div>
 
-          <!-- 3 КНОПКИ ВИБОРУ КОЛЬОРУ (ЧОРНИЙ / ВИПАДКОВО / БІЛИЙ) ЯК НА ВІДЕО 1 -->
           <div class="color-kings-row">
             <button
               type="button"
@@ -1768,7 +1770,6 @@ const filteredFriendsList = computed(() => {
   padding: 24px 20px 48px;
 }
 
-/* ==================== ЛОБІ (ВІДЕО 1) ==================== */
 .lobby-container {
   max-width: 1120px;
   margin: 0 auto;
@@ -1987,7 +1988,6 @@ const filteredFriendsList = computed(() => {
   color: #ffffff;
 }
 
-/* ==================== МОДАЛКА СТВОРЕННЯ ЗАПИТУ (ВІДЕО 1) ==================== */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -2185,7 +2185,6 @@ const filteredFriendsList = computed(() => {
   cursor: pointer;
 }
 
-/* ==================== ПРОЦЕС ОНЛАЙН-ГРИ (ВІДЕО 2 - CHESS.COM) ==================== */
 .online-game-layout {
   max-width: 1140px;
   margin: 0 auto;
@@ -2292,7 +2291,6 @@ const filteredFriendsList = computed(() => {
   margin-left: 4px;
 }
 
-/* ПОПОВЕР СУПЕРНИКА (0:22-0:30 ВІДЕО 2) */
 .opponent-profile-popover {
   position: absolute;
   top: 44px;
@@ -2532,7 +2530,6 @@ const filteredFriendsList = computed(() => {
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
 }
 
-/* VS SPLASH (0:01 ВІДЕО 2) */
 .vs-splash-overlay {
   position: absolute;
   inset: 0;
@@ -2586,7 +2583,6 @@ const filteredFriendsList = computed(() => {
   text-shadow: 0 2px 8px #000;
 }
 
-/* ОВЕРЛЕЙ РЕЗУЛЬТАТУ (1:12 ВІДЕО 2) */
 .result-modal-overlay {
   position: absolute;
   inset: 0;
@@ -2685,7 +2681,6 @@ const filteredFriendsList = computed(() => {
   cursor: pointer;
 }
 
-/* ПРАВА ПАНЕЛЬ МАТЧУ */
 .right-match-sidebar {
   background: #211f1c;
   border: 1px solid #312e2b;
