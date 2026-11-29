@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { currentUser, logoutUser } from '../utils/storage.js'
 import AuthModal from './AuthModal.vue'
 import InboxAndAlerts from './InboxAndAlerts.vue'
@@ -14,8 +14,8 @@ defineProps({
 const emit = defineEmits(['open-home', 'open-forum', 'start-game', 'open-puzzles'])
 
 const hoveredMenu = ref(null)
-const showMore = ref(true)
 const showAuthModal = ref(false)
+const authInitialTab = ref('login')
 const mobileSidebarOpen = ref(false)
 const searchQuery = ref('')
 
@@ -68,10 +68,7 @@ const menuItems = [
       { label: 'Таблиці лідерів', icon: '🏅', action: () => emit('open-forum') },
       { label: 'Новини та статті', icon: '📰', action: () => emit('open-forum') }
     ]
-  }
-]
-
-const extraMenuItems = [
+  },
   {
     id: 'train',
     label: 'Тренуватися',
@@ -104,6 +101,13 @@ const extraMenuItems = [
   }
 ]
 
+const openAuth = (tab = 'login') => {
+  authInitialTab.value = tab
+  mobileSidebarOpen.value = false
+  hoveredMenu.value = null
+  showAuthModal.value = true
+}
+
 const handleItemClick = (fn) => {
   hoveredMenu.value = null
   mobileSidebarOpen.value = false
@@ -114,12 +118,24 @@ const handleLogout = () => {
   logoutUser()
   mobileSidebarOpen.value = false
 }
+
+const handleGlobalAuthEvent = (e) => {
+  openAuth(e?.detail?.tab || 'login')
+}
+
+onMounted(() => {
+  window.addEventListener('open-chess-auth', handleGlobalAuthEvent)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('open-chess-auth', handleGlobalAuthEvent)
+})
 </script>
 
 <template>
   <!-- Мобільна верхня панель -->
   <div class="mobile-topbar">
-    <button class="mobile-burger" @click="mobileSidebarOpen = !mobileSidebarOpen">☰</button>
+    <button type="button" class="mobile-burger" @click="mobileSidebarOpen = !mobileSidebarOpen">☰</button>
     <a href="/" class="mobile-logo" @click.prevent="handleItemClick(() => emit('open-home'))">
       <span class="pawn-badge">♞</span> Chess<span class="green">.ua</span>
     </a>
@@ -127,15 +143,16 @@ const handleLogout = () => {
       <InboxAndAlerts v-if="currentUser" />
       <button
         v-else
+        type="button"
         class="mobile-login-btn"
-        @click="showAuthModal = true"
+        @click="openAuth('login')"
       >
         Увійти
       </button>
     </div>
   </div>
 
-  <!-- Лівий сайдбар у стилі Chess.com -->
+  <!-- Лівий сайдбар у стилі Chess.com (усі пункти одразу без кнопки Більше/Менше) -->
   <aside
     class="chess-sidebar"
     :class="{ 'mobile-open': mobileSidebarOpen }"
@@ -155,6 +172,7 @@ const handleLogout = () => {
           @mouseenter="hoveredMenu = item.id"
         >
           <button
+            type="button"
             class="sidebar-link"
             :class="{
               active: (item.isForumTrigger && activePage === 'forum') || hoveredMenu === item.id
@@ -170,6 +188,7 @@ const handleLogout = () => {
               <div v-if="sub.divider" class="flyout-divider"></div>
               <button
                 v-else
+                type="button"
                 class="flyout-link"
                 @click="handleItemClick(sub.action)"
               >
@@ -180,43 +199,9 @@ const handleLogout = () => {
           </div>
         </div>
 
-        <button class="sidebar-link muted-toggle" @click="showMore = !showMore">
-          <span class="link-icon">{{ showMore ? '⌃' : '⌄' }}</span>
-          <span class="link-text">{{ showMore ? 'Менше' : 'Більше' }}</span>
-        </button>
-
-        <template v-if="showMore">
-          <div
-            v-for="item in extraMenuItems"
-            :key="item.id"
-            class="nav-item-wrap"
-            @mouseenter="hoveredMenu = item.id"
-          >
-            <button
-              class="sidebar-link"
-              :class="{ active: hoveredMenu === item.id }"
-              @click="handleItemClick(item.action)"
-            >
-              <span class="link-icon">{{ item.icon }}</span>
-              <span class="link-text">{{ item.label }}</span>
-            </button>
-
-            <div v-if="hoveredMenu === item.id" class="flyout-panel">
-              <button
-                v-for="(sub, idx) in item.subItems"
-                :key="idx"
-                class="flyout-link"
-                @click="handleItemClick(sub.action)"
-              >
-                <span class="flyout-icon">{{ sub.icon }}</span>
-                <span>{{ sub.label }}</span>
-              </button>
-            </div>
-          </div>
-        </template>
-
         <!-- Прямий перехід на Форум у 1 клік -->
         <button
+          type="button"
           class="sidebar-link forum-direct-btn"
           :class="{ active: activePage === 'forum' }"
           @click="handleItemClick(() => emit('open-forum'))"
@@ -227,7 +212,7 @@ const handleLogout = () => {
       </nav>
     </div>
 
-    <!-- Нижній блок сайдбару з маленькими іконками (Листування, Сповіщення, Форум, Вихід) -->
+    <!-- Нижній блок сайдбару -->
     <div class="sidebar-bottom">
       <div class="sidebar-search">
         <span class="search-ico">🔍</span>
@@ -255,12 +240,11 @@ const handleLogout = () => {
           </div>
         </div>
 
-        <!-- Рядок маленьких іконок в самому низу -->
         <div class="bottom-mini-icons">
-          <!-- Готова система особистих листувань та сповіщень з живими лічильниками -->
           <InboxAndAlerts />
 
           <button
+            type="button"
             class="mini-icon-btn"
             :class="{ 'active-mini': activePage === 'forum' }"
             title="Форум спільноти"
@@ -270,6 +254,7 @@ const handleLogout = () => {
           </button>
 
           <button
+            type="button"
             class="mini-icon-btn danger"
             title="Вийти з акаунту"
             @click="handleLogout"
@@ -281,30 +266,33 @@ const handleLogout = () => {
 
       <template v-else>
         <div class="sidebar-auth-btns">
-          <button class="btn-green-full" @click="showAuthModal = true">
+          <button type="button" class="btn-green-full" @click="openAuth('register')">
             Реєстрація
           </button>
-          <button class="btn-dark-full" @click="showAuthModal = true">
+          <button type="button" class="btn-dark-full" @click="openAuth('login')">
             Увійти
           </button>
         </div>
 
         <div class="bottom-mini-icons">
           <button
+            type="button"
             class="mini-icon-btn"
             title="Особисті листування (потрібен вхід)"
-            @click="showAuthModal = true"
+            @click="openAuth('login')"
           >
             ✉️
           </button>
           <button
+            type="button"
             class="mini-icon-btn"
             title="Сповіщення"
-            @click="showAuthModal = true"
+            @click="openAuth('login')"
           >
             🔔
           </button>
           <button
+            type="button"
             class="mini-icon-btn"
             title="Форум спільноти"
             @click="handleItemClick(() => emit('open-forum'))"
@@ -322,7 +310,15 @@ const handleLogout = () => {
     @click="mobileSidebarOpen = false"
   ></div>
 
-  <AuthModal v-if="showAuthModal" @close="showAuthModal = false" />
+  <!-- Модальне вікно входу / реєстрації (рендериться поверх усього екрана через Teleport) -->
+  <Teleport to="body">
+    <AuthModal
+      v-if="showAuthModal"
+      :is-open="showAuthModal"
+      :initial-tab="authInitialTab"
+      @close="showAuthModal = false"
+    />
+  </Teleport>
 </template>
 
 <style scoped>
@@ -340,13 +336,14 @@ const handleLogout = () => {
   z-index: 120;
   padding: 10px 0 8px;
   user-select: none;
+  overflow-y: auto;
 }
 
 .sidebar-logo {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px 14px;
+  padding: 6px 14px 12px;
   font-size: 20px;
   font-weight: 900;
   color: #ffffff;
@@ -406,12 +403,6 @@ const handleLogout = () => {
   color: #81b64c;
 }
 
-.muted-toggle {
-  color: #989795;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .link-icon {
   width: 20px;
   text-align: center;
@@ -419,8 +410,7 @@ const handleLogout = () => {
 }
 
 .flyout-panel {
-  position: absolute;
-  top: 0;
+  position: fixed;
   left: 175px;
   min-width: 225px;
   background-color: #1a1917;
@@ -575,6 +565,11 @@ const handleLogout = () => {
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.btn-dark-full:hover {
+  background: #3d3935;
+  color: #ffffff;
 }
 
 .bottom-mini-icons {
