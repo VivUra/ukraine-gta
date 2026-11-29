@@ -1,5 +1,5 @@
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 
 import Header from './components/Header.vue'
 import HeroSection from './components/HeroSection.vue'
@@ -10,18 +10,22 @@ import NewsSection from './components/NewsSection.vue'
 import Footer from './components/Footer.vue'
 import Forum from './components/Forum.vue'
 
-// Активна сторінка ('home' або 'forum')
-const currentPage = ref('home')
+// Визначаємо стартову сторінку за URL (/forum або /)
+const currentPage = ref(window.location.pathname.startsWith('/forum') ? 'forum' : 'home')
 const selectedMode = ref(null)
 
 const navigateTo = (page) => {
   currentPage.value = page
+  const targetPath = page === 'forum' ? '/forum' : '/'
+  if (window.location.pathname !== targetPath) {
+    window.history.pushState({}, '', targetPath)
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 const scrollToSection = async (elementId) => {
   if (currentPage.value !== 'home') {
-    currentPage.value = 'home'
+    navigateTo('home')
     await nextTick()
   }
   const el = document.getElementById(elementId)
@@ -34,6 +38,18 @@ const handleSelectMode = (room) => {
   selectedMode.value = room
   scrollToSection('chess-arena')
 }
+
+const syncRouteWithHistory = () => {
+  currentPage.value = window.location.pathname.startsWith('/forum') ? 'forum' : 'home'
+}
+
+onMounted(() => {
+  window.addEventListener('popstate', syncRouteWithHistory)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('popstate', syncRouteWithHistory)
+})
 </script>
 
 <template>
@@ -44,7 +60,7 @@ const handleSelectMode = (room) => {
       @open-home="navigateTo('home')"
       @open-forum="navigateTo('forum')"
       @start-game="scrollToSection('chess-arena')"
-      @open-puzzles="scrollToSection('chess-arena')"
+      @open-puzzles="scrollToSection('game-rooms')"
     />
 
     <!-- Головна сторінка Chess.ua -->
