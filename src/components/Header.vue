@@ -17,6 +17,7 @@ const emit = defineEmits([
   'open-forum',
   'open-profile',
   'start-game',
+  'open-online',
   'open-bots',
   'open-puzzles'
 ])
@@ -45,15 +46,15 @@ const menuItems = [
     id: 'play',
     label: 'Грати',
     icon: '♟️',
-    action: () => emit('start-game'),
+    action: () => emit('open-online'),
     subItems: [
-      { label: 'Грати Онлайн', icon: '⚡', action: () => emit('start-game') },
+      { label: 'Грати Онлайн', icon: '⚡', action: () => emit('open-online') },
       { label: 'Грати з ботами', icon: '🤖', action: () => emit('open-bots') },
-      { label: 'Зіграти з тренером', icon: '🎓', action: () => emit('start-game') },
+      { label: 'Зіграти з тренером', icon: '🎓', action: () => emit('open-bots') },
       { divider: true },
       { label: 'Статистика', icon: '📊', action: () => emit('open-forum') },
       { label: 'Турніри', icon: '🏆', action: () => emit('open-forum') },
-      { label: 'Історія партій', icon: '📜', action: () => emit('start-game') }
+      { label: 'Історія партій', icon: '📜', action: () => emit('open-online') }
     ]
   },
   {
@@ -71,9 +72,9 @@ const menuItems = [
     id: 'learn',
     label: 'Вчитися',
     icon: '📘',
-    action: () => emit('start-game'),
+    action: () => emit('open-online'),
     subItems: [
-      { label: 'Уроки', icon: '📖', action: () => emit('start-game') },
+      { label: 'Уроки', icon: '📖', action: () => emit('open-online') },
       { label: 'Дебюти', icon: '♔', action: () => emit('open-forum') },
       { label: 'Ендшпілі', icon: '♖', action: () => emit('open-forum') }
     ]
@@ -94,9 +95,9 @@ const menuItems = [
     id: 'train',
     label: 'Тренуватися',
     icon: '🎯',
-    action: () => emit('start-game'),
+    action: () => emit('open-bots'),
     subItems: [
-      { label: 'Аналіз партій', icon: '🔍', action: () => emit('start-game') },
+      { label: 'Аналіз партій', icon: '🔍', action: () => emit('open-bots') },
       { label: 'Курси', icon: '📚', action: () => emit('open-forum') }
     ]
   },
@@ -198,7 +199,7 @@ onUnmounted(() => {
             :class="{
               active:
                 (item.isForumTrigger && activePage === 'forum') ||
-                (item.id === 'play' && activePage === 'bots') ||
+                (item.id === 'play' && (activePage === 'bots' || activePage === 'online')) ||
                 hoveredMenu === item.id
             }"
             @click="handleItemClick(item.action)"

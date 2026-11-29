@@ -4,6 +4,7 @@ import { currentUser } from './utils/storage.js'
 
 import Header from './components/Header.vue'
 import HeroSection from './components/HeroSection.vue'
+import PlayOnlineArena from './components/PlayOnlineArena.vue'
 import PlayBotsArena from './components/PlayBotsArena.vue'
 import ServerList from './components/ServerList.vue'
 import HowLoad from './components/HowLoad.vue'
@@ -15,9 +16,8 @@ import UserProfileView from './components/UserProfileView.vue'
 
 const resolveRouteFromUrl = () => {
   const path = window.location.pathname
-  if (path === '/play/bots' || path.startsWith('/play/bots')) {
-    return { page: 'bots', nick: '' }
-  }
+  if (path.startsWith('/play/online')) return { page: 'online', nick: '' }
+  if (path.startsWith('/play/bots')) return { page: 'bots', nick: '' }
   if (path.startsWith('/forum')) return { page: 'forum', nick: '' }
   if (path.startsWith('/member/')) {
     return { page: 'profile', nick: decodeURIComponent(path.replace('/member/', '')) }
@@ -41,7 +41,13 @@ const navigateTo = (page, nick = '') => {
     }
   } else {
     const targetPath =
-      page === 'forum' ? '/forum' : page === 'bots' ? '/play/bots' : '/'
+      page === 'forum'
+        ? '/forum'
+        : page === 'online'
+          ? '/play/online'
+          : page === 'bots'
+            ? '/play/bots'
+            : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -62,7 +68,7 @@ const scrollToSection = async (elementId) => {
 
 const handleSelectMode = (room) => {
   selectedMode.value = room
-  scrollToSection('chess-arena')
+  navigateTo('online')
 }
 
 const syncRouteWithHistory = () => {
@@ -87,26 +93,36 @@ onUnmounted(() => {
       @open-home="navigateTo('home')"
       @open-forum="navigateTo('forum')"
       @open-profile="(nick) => navigateTo('profile', nick)"
-      @start-game="scrollToSection('chess-arena')"
+      @start-game="navigateTo('online')"
+      @open-online="navigateTo('online')"
       @open-bots="navigateTo('bots')"
       @open-puzzles="scrollToSection('game-rooms')"
     />
 
     <div class="chess-content-area">
-      <!-- Окрема чиста сторінка гри з ботами (/play/bots) -->
-      <main v-if="currentPage === 'bots'" class="app-main bots-clean-page">
+      <!-- Окрема сторінка «Грати онлайн» (/play/online) -->
+      <main v-if="currentPage === 'online'" class="app-main">
+        <PlayOnlineArena
+          @open-bots="navigateTo('bots')"
+          @open-forum="navigateTo('forum')"
+          @open-profile="(nick) => navigateTo('profile', nick)"
+        />
+      </main>
+
+      <!-- Окрема сторінка «Грати з ботами» (/play/bots) -->
+      <main v-else-if="currentPage === 'bots'" class="app-main bots-clean-page">
         <PlayBotsArena
           @open-forum="navigateTo('forum')"
           @open-profile="(nick) => navigateTo('profile', nick)"
         />
       </main>
 
-      <!-- Головна сторінка (без дошки ботів) -->
+      <!-- Головна сторінка -->
       <main v-else-if="currentPage === 'home'" class="app-main">
         <div id="chess-arena">
           <HeroSection
             :selected-mode="selectedMode"
-            @start-game="scrollToSection('game-rooms')"
+            @start-game="navigateTo('online')"
             @open-forum="navigateTo('forum')"
           />
         </div>
@@ -116,7 +132,7 @@ onUnmounted(() => {
         </div>
 
         <div id="how-to-play">
-          <HowLoad @start-game="scrollToSection('game-rooms')" />
+          <HowLoad @start-game="navigateTo('online')" />
         </div>
 
         <div id="rules-and-specs">
@@ -136,7 +152,7 @@ onUnmounted(() => {
           @close="navigateTo('home')"
           @open-profile="(nick) => navigateTo('profile', nick)"
           @open-forum="navigateTo('forum')"
-          @start-game="navigateTo('bots')"
+          @start-game="navigateTo('online')"
           @open-puzzles="scrollToSection('game-rooms')"
         />
       </main>
@@ -147,10 +163,10 @@ onUnmounted(() => {
       </main>
 
       <Footer
-        v-if="currentPage !== 'bots'"
+        v-if="currentPage !== 'bots' && currentPage !== 'online'"
         @open-home="navigateTo('home')"
         @open-forum="navigateTo('forum')"
-        @start-game="scrollToSection('game-rooms')"
+        @start-game="navigateTo('online')"
       />
     </div>
   </div>
