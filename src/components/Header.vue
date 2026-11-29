@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { currentUser, logoutUser } from '../utils/storage.js'
 import AuthModal from './AuthModal.vue'
+import InboxAndAlerts from './InboxAndAlerts.vue'
 
 defineProps({
   activePage: {
@@ -12,396 +13,677 @@ defineProps({
 
 const emit = defineEmits(['open-home', 'open-forum', 'start-game', 'open-puzzles'])
 
-const isMobileMenuOpen = ref(false)
+const hoveredMenu = ref(null)
+const showMore = ref(true)
 const showAuthModal = ref(false)
+const mobileSidebarOpen = ref(false)
+const searchQuery = ref('')
 
-const handleNavClick = (eventName) => {
-  isMobileMenuOpen.value = false
-  emit(eventName)
+const menuItems = [
+  {
+    id: 'play',
+    label: 'Грати',
+    icon: '♟️',
+    action: () => emit('start-game'),
+    subItems: [
+      { label: 'Грати Онлайн', icon: '⚡', action: () => emit('start-game') },
+      { label: 'Грати з ботами', icon: '🤖', action: () => emit('start-game') },
+      { label: 'Зіграти з тренером', icon: '🎓', action: () => emit('start-game') },
+      { divider: true },
+      { label: 'Статистика', icon: '📊', action: () => emit('open-forum') },
+      { label: 'Турніри', icon: '🏆', action: () => emit('open-forum') },
+      { label: 'Історія партій', icon: '📜', action: () => emit('start-game') }
+    ]
+  },
+  {
+    id: 'puzzles',
+    label: 'Головоломки',
+    icon: '🧩',
+    action: () => emit('open-puzzles'),
+    subItems: [
+      { label: 'Головоломки', icon: '🧩', action: () => emit('open-puzzles') },
+      { label: 'Щоденна головоломка', icon: '📅', action: () => emit('open-puzzles') },
+      { label: 'Головоломкоманія', icon: '🔥', action: () => emit('open-puzzles') }
+    ]
+  },
+  {
+    id: 'learn',
+    label: 'Вчитися',
+    icon: '📘',
+    action: () => emit('start-game'),
+    subItems: [
+      { label: 'Уроки', icon: '📖', action: () => emit('start-game') },
+      { label: 'Дебюти', icon: '♔', action: () => emit('open-forum') },
+      { label: 'Ендшпілі', icon: '♖', action: () => emit('open-forum') }
+    ]
+  },
+  {
+    id: 'community',
+    label: 'Спільнота',
+    icon: '💬',
+    isForumTrigger: true,
+    action: () => emit('open-forum'),
+    subItems: [
+      { label: 'Форуми шахістів', icon: '💬', action: () => emit('open-forum') },
+      { label: 'Таблиці лідерів', icon: '🏅', action: () => emit('open-forum') },
+      { label: 'Новини та статті', icon: '📰', action: () => emit('open-forum') }
+    ]
+  }
+]
+
+const extraMenuItems = [
+  {
+    id: 'train',
+    label: 'Тренуватися',
+    icon: '🎯',
+    action: () => emit('start-game'),
+    subItems: [
+      { label: 'Аналіз партій', icon: '🔍', action: () => emit('start-game') },
+      { label: 'Курси', icon: '📚', action: () => emit('open-forum') }
+    ]
+  },
+  {
+    id: 'watch',
+    label: 'Спостерігати',
+    icon: '👁️',
+    action: () => emit('open-forum'),
+    subItems: [
+      { label: 'Події та турніри', icon: '🏟️', action: () => emit('open-forum') },
+      { label: 'Стрімери', icon: '📡', action: () => emit('open-forum') }
+    ]
+  },
+  {
+    id: 'other',
+    label: 'Інші',
+    icon: '•••',
+    action: () => emit('open-forum'),
+    subItems: [
+      { label: 'Правила платформи', icon: '⚖️', action: () => emit('open-forum') },
+      { label: 'База даних партій', icon: '🗄️', action: () => emit('open-forum') }
+    ]
+  }
+]
+
+const handleItemClick = (fn) => {
+  hoveredMenu.value = null
+  mobileSidebarOpen.value = false
+  if (fn) fn()
 }
 
 const handleLogout = () => {
   logoutUser()
-  isMobileMenuOpen.value = false
+  mobileSidebarOpen.value = false
 }
 </script>
 
 <template>
-  <header class="chess-header">
-    <div class="header-container">
-      <!-- Логотип Chess.ua -->
-      <a href="/" class="brand-logo" @click.prevent="handleNavClick('open-home')">
-        <span class="brand-icon">♞</span>
-        <span class="brand-text">Chess<span class="brand-accent">.ua</span></span>
+  <!-- Мобільна верхня панель -->
+  <div class="mobile-topbar">
+    <button class="mobile-burger" @click="mobileSidebarOpen = !mobileSidebarOpen">☰</button>
+    <a href="/" class="mobile-logo" @click.prevent="handleItemClick(() => emit('open-home'))">
+      <span class="pawn-badge">♞</span> Chess<span class="green">.ua</span>
+    </a>
+    <div class="mobile-top-actions">
+      <InboxAndAlerts v-if="currentUser" />
+      <button
+        v-else
+        class="mobile-login-btn"
+        @click="showAuthModal = true"
+      >
+        Увійти
+      </button>
+    </div>
+  </div>
+
+  <!-- Лівий сайдбар у стилі Chess.com -->
+  <aside
+    class="chess-sidebar"
+    :class="{ 'mobile-open': mobileSidebarOpen }"
+    @mouseleave="hoveredMenu = null"
+  >
+    <div class="sidebar-top">
+      <a href="/" class="sidebar-logo" @click.prevent="handleItemClick(() => emit('open-home'))">
+        <span class="pawn-badge">♞</span>
+        <span class="logo-title">Chess<span class="green">.ua</span></span>
       </a>
 
-      <!-- Десктопна навігація -->
-      <nav class="desktop-nav">
-        <a
-          href="/"
-          class="nav-link"
-          :class="{ active: activePage === 'home' }"
-          @click.prevent="handleNavClick('open-home')"
+      <nav class="sidebar-nav">
+        <div
+          v-for="item in menuItems"
+          :key="item.id"
+          class="nav-item-wrap"
+          @mouseenter="hoveredMenu = item.id"
         >
-          Головна
-        </a>
-        <a
-          href="#chess-arena"
-          class="nav-link"
-          @click.prevent="handleNavClick('start-game')"
-        >
-          Грати онлайн
-        </a>
-        <a
-          href="#game-rooms"
-          class="nav-link"
-          @click.prevent="handleNavClick('open-puzzles')"
-        >
-          Режими та задачі
-        </a>
-        <a
-          href="/forum"
-          class="nav-link forum-link"
-          :class="{ active: activePage === 'forum' }"
-          @click.prevent="handleNavClick('open-forum')"
-        >
-          💬 Форум
-        </a>
-      </nav>
+          <button
+            class="sidebar-link"
+            :class="{
+              active: (item.isForumTrigger && activePage === 'forum') || hoveredMenu === item.id
+            }"
+            @click="handleItemClick(item.action)"
+          >
+            <span class="link-icon">{{ item.icon }}</span>
+            <span class="link-text">{{ item.label }}</span>
+          </button>
 
-      <!-- Профіль / Кнопка входу -->
-      <div class="header-actions">
-        <template v-if="currentUser">
-          <div class="user-pill" @click="handleNavClick('open-forum')" title="Перейти до профілю на форумі">
-            <div class="user-avatar">
-              <img v-if="currentUser.avatarUrl" :src="currentUser.avatarUrl" alt="Avatar" />
-              <span v-else>{{ currentUser.nickname?.charAt(0).toUpperCase() }}</span>
-            </div>
-            <div class="user-meta">
-              <span class="user-nick">{{ currentUser.nickname }}</span>
-              <span class="user-elo">♔ {{ currentUser.elo ?? 1200 }}</span>
+          <div v-if="hoveredMenu === item.id" class="flyout-panel">
+            <template v-for="(sub, idx) in item.subItems" :key="idx">
+              <div v-if="sub.divider" class="flyout-divider"></div>
+              <button
+                v-else
+                class="flyout-link"
+                @click="handleItemClick(sub.action)"
+              >
+                <span class="flyout-icon">{{ sub.icon }}</span>
+                <span>{{ sub.label }}</span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <button class="sidebar-link muted-toggle" @click="showMore = !showMore">
+          <span class="link-icon">{{ showMore ? '⌃' : '⌄' }}</span>
+          <span class="link-text">{{ showMore ? 'Менше' : 'Більше' }}</span>
+        </button>
+
+        <template v-if="showMore">
+          <div
+            v-for="item in extraMenuItems"
+            :key="item.id"
+            class="nav-item-wrap"
+            @mouseenter="hoveredMenu = item.id"
+          >
+            <button
+              class="sidebar-link"
+              :class="{ active: hoveredMenu === item.id }"
+              @click="handleItemClick(item.action)"
+            >
+              <span class="link-icon">{{ item.icon }}</span>
+              <span class="link-text">{{ item.label }}</span>
+            </button>
+
+            <div v-if="hoveredMenu === item.id" class="flyout-panel">
+              <button
+                v-for="(sub, idx) in item.subItems"
+                :key="idx"
+                class="flyout-link"
+                @click="handleItemClick(sub.action)"
+              >
+                <span class="flyout-icon">{{ sub.icon }}</span>
+                <span>{{ sub.label }}</span>
+              </button>
             </div>
           </div>
-          <button class="btn-logout" @click="handleLogout" title="Вийти з акаунту">
-            Вийти
-          </button>
         </template>
 
-        <template v-else>
-          <button class="btn-login" @click="showAuthModal = true">
-            Увійти / Реєстрація
+        <!-- Прямий перехід на Форум у 1 клік -->
+        <button
+          class="sidebar-link forum-direct-btn"
+          :class="{ active: activePage === 'forum' }"
+          @click="handleItemClick(() => emit('open-forum'))"
+        >
+          <span class="link-icon">🏛️</span>
+          <span class="link-text">Форум</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Нижній блок сайдбару з маленькими іконками (Листування, Сповіщення, Форум, Вихід) -->
+    <div class="sidebar-bottom">
+      <div class="sidebar-search">
+        <span class="search-ico">🔍</span>
+        <input
+          v-model="searchQuery"
+          type="text"
+          placeholder="Шукати"
+          @keydown.enter="handleItemClick(() => emit('open-forum'))"
+        />
+      </div>
+
+      <template v-if="currentUser">
+        <div
+          class="sidebar-user-row"
+          title="Відкрити профіль на форумі"
+          @click="handleItemClick(() => emit('open-forum'))"
+        >
+          <div class="mini-avatar">
+            <img v-if="currentUser.avatarUrl" :src="currentUser.avatarUrl" alt="Avatar" />
+            <span v-else>{{ currentUser.nickname?.charAt(0).toUpperCase() }}</span>
+          </div>
+          <div class="mini-user-details">
+            <span class="mini-nick">{{ currentUser.nickname }}</span>
+            <span class="mini-elo">♔ {{ currentUser.elo ?? 1200 }}</span>
+          </div>
+        </div>
+
+        <!-- Рядок маленьких іконок в самому низу -->
+        <div class="bottom-mini-icons">
+          <!-- Готова система особистих листувань та сповіщень з живими лічильниками -->
+          <InboxAndAlerts />
+
+          <button
+            class="mini-icon-btn"
+            :class="{ 'active-mini': activePage === 'forum' }"
+            title="Форум спільноти"
+            @click="handleItemClick(() => emit('open-forum'))"
+          >
+            💬
           </button>
-        </template>
 
-        <!-- Кнопка мобільного меню -->
-        <button
-          class="burger-btn"
-          aria-label="Меню"
-          @click="isMobileMenuOpen = !isMobileMenuOpen"
-        >
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
-      </div>
+          <button
+            class="mini-icon-btn danger"
+            title="Вийти з акаунту"
+            @click="handleLogout"
+          >
+            🚪
+          </button>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="sidebar-auth-btns">
+          <button class="btn-green-full" @click="showAuthModal = true">
+            Реєстрація
+          </button>
+          <button class="btn-dark-full" @click="showAuthModal = true">
+            Увійти
+          </button>
+        </div>
+
+        <div class="bottom-mini-icons">
+          <button
+            class="mini-icon-btn"
+            title="Особисті листування (потрібен вхід)"
+            @click="showAuthModal = true"
+          >
+            ✉️
+          </button>
+          <button
+            class="mini-icon-btn"
+            title="Сповіщення"
+            @click="showAuthModal = true"
+          >
+            🔔
+          </button>
+          <button
+            class="mini-icon-btn"
+            title="Форум спільноти"
+            @click="handleItemClick(() => emit('open-forum'))"
+          >
+            💬
+          </button>
+        </div>
+      </template>
     </div>
+  </aside>
 
-    <!-- Мобільна шторка навігації -->
-    <div v-if="isMobileMenuOpen" class="mobile-nav">
-      <a
-        href="/"
-        class="mobile-link"
-        :class="{ active: activePage === 'home' }"
-        @click.prevent="handleNavClick('open-home')"
-      >
-        Головна
-      </a>
-      <a
-        href="#chess-arena"
-        class="mobile-link"
-        @click.prevent="handleNavClick('start-game')"
-      >
-        Грати онлайн
-      </a>
-      <a
-        href="#game-rooms"
-        class="mobile-link"
-        @click.prevent="handleNavClick('open-puzzles')"
-      >
-        Режими та задачі
-      </a>
-      <a
-        href="/forum"
-        class="mobile-link"
-        :class="{ active: activePage === 'forum' }"
-        @click.prevent="handleNavClick('open-forum')"
-      >
-        💬 Форум шахістів
-      </a>
+  <div
+    v-if="mobileSidebarOpen"
+    class="sidebar-backdrop"
+    @click="mobileSidebarOpen = false"
+  ></div>
 
-      <div class="mobile-auth">
-        <button
-          v-if="!currentUser"
-          class="btn-login full-width"
-          @click="showAuthModal = true; isMobileMenuOpen = false"
-        >
-          Увійти / Реєстрація
-        </button>
-        <button
-          v-else
-          class="btn-logout full-width"
-          @click="handleLogout"
-        >
-          Вийти ({{ currentUser.nickname }})
-        </button>
-      </div>
-    </div>
-
-    <!-- Модальне вікно авторизації -->
-    <AuthModal v-if="showAuthModal" @close="showAuthModal = false" />
-  </header>
+  <AuthModal v-if="showAuthModal" @close="showAuthModal = false" />
 </template>
 
 <style scoped>
-.chess-header {
-  position: sticky;
+.chess-sidebar {
+  position: fixed;
   top: 0;
-  z-index: 100;
-  background-color: #262421;
-  border-bottom: 1px solid #3c3a37;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-}
-
-.header-container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 20px;
-  height: 68px;
+  left: 0;
+  bottom: 0;
+  width: 175px;
+  background-color: #211f1c;
+  border-right: 1px solid #2e2c29;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
-  gap: 16px;
+  z-index: 120;
+  padding: 10px 0 8px;
+  user-select: none;
 }
 
-.brand-logo {
+.sidebar-logo {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 24px;
+  padding: 6px 14px 14px;
+  font-size: 20px;
   font-weight: 900;
   color: #ffffff;
-  letter-spacing: -0.5px;
   text-decoration: none;
 }
 
-.brand-icon {
+.pawn-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
   background: #81b64c;
   color: #1a1917;
-  border-radius: 8px;
-  font-size: 22px;
+  font-size: 17px;
 }
 
-.brand-accent {
+.green {
   color: #81b64c;
 }
 
-.desktop-nav {
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-item-wrap {
+  position: relative;
+}
+
+.sidebar-link {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.nav-link {
+  gap: 10px;
   padding: 8px 14px;
-  border-radius: 8px;
-  font-size: 14.5px;
-  font-weight: 600;
-  color: #d1d5db;
-  transition: all 0.18s ease;
+  background: transparent;
+  border: none;
+  color: #dad8d6;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
   cursor: pointer;
+  transition: background 0.14s, color 0.14s;
 }
 
-.nav-link:hover {
-  background-color: #312e2b;
+.sidebar-link:hover,
+.sidebar-link.active {
+  background-color: #1a1917;
   color: #ffffff;
 }
 
-.nav-link.active {
-  background-color: rgba(129, 182, 76, 0.16);
+.forum-direct-btn.active {
+  border-left: 3px solid #81b64c;
   color: #81b64c;
-  font-weight: 700;
 }
 
-.header-actions {
+.muted-toggle {
+  color: #989795;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.link-icon {
+  width: 20px;
+  text-align: center;
+  font-size: 16px;
+}
+
+.flyout-panel {
+  position: absolute;
+  top: 0;
+  left: 175px;
+  min-width: 225px;
+  background-color: #1a1917;
+  border: 1px solid #312e2b;
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  padding: 8px 0;
+  box-shadow: 10px 10px 25px rgba(0, 0, 0, 0.55);
+  z-index: 150;
+}
+
+.flyout-link {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.user-pill {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #1a1917;
-  border: 1px solid #3c3a37;
-  padding: 5px 12px 5px 6px;
-  border-radius: 10px;
+  padding: 9px 16px;
+  background: transparent;
+  border: none;
+  color: #e5e7eb;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
   cursor: pointer;
-  transition: border-color 0.18s;
 }
 
-.user-pill:hover {
-  border-color: #81b64c;
+.flyout-link:hover {
+  background-color: #262421;
+  color: #81b64c;
 }
 
-.user-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 7px;
+.flyout-divider {
+  height: 1px;
+  background-color: #2e2c29;
+  margin: 6px 14px;
+}
+
+.sidebar-bottom {
+  padding: 8px 10px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #2b2926;
+  border: 1px solid #383531;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.search-ico {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.sidebar-search input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-size: 12.5px;
+}
+
+.sidebar-user-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.sidebar-user-row:hover {
+  background: #2c2926;
+}
+
+.mini-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
   background: #81b64c;
   color: #1a1917;
   font-weight: 900;
+  font-size: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  font-size: 15px;
+  flex-shrink: 0;
 }
 
-.user-avatar img {
+.mini-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.user-meta {
+.mini-user-details {
   display: flex;
   flex-direction: column;
-  line-height: 1.15;
+  overflow: hidden;
 }
 
-.user-nick {
-  font-size: 13px;
+.mini-nick {
+  font-size: 12.5px;
   font-weight: 700;
   color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.user-elo {
-  font-size: 11.5px;
+.mini-elo {
+  font-size: 11px;
   font-weight: 700;
   color: #81b64c;
 }
 
-.btn-login {
-  background-color: #81b64c;
+.sidebar-auth-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.btn-green-full {
+  background: #81b64c;
   color: #ffffff;
   border: none;
-  padding: 9px 16px;
-  border-radius: 8px;
-  font-size: 14px;
+  border-radius: 6px;
+  padding: 7px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-green-full:hover {
+  background: #95bb4a;
+}
+
+.btn-dark-full {
+  background: #312e2b;
+  color: #e5e7eb;
+  border: 1px solid #45423e;
+  border-radius: 6px;
+  padding: 6px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.18s, transform 0.1s;
 }
 
-.btn-login:hover {
-  background-color: #95bb4a;
+.bottom-mini-icons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 5px;
+  border-top: 1px solid #2e2c29;
+  gap: 2px;
 }
 
-.btn-logout {
-  background-color: #312e2b;
-  color: #e5e7eb;
-  border: 1px solid #47433e;
-  padding: 8px 13px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
+.mini-icon-btn {
+  width: 32px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: #989795;
+  font-size: 15px;
   cursor: pointer;
-  transition: all 0.18s;
+  transition: background 0.15s, color 0.15s;
 }
 
-.btn-logout:hover {
-  background-color: #991b1b;
-  border-color: #ef4444;
+.mini-icon-btn:hover,
+.mini-icon-btn.active-mini {
+  background: #312e2b;
   color: #ffffff;
 }
 
-.burger-btn {
+.mini-icon-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.mobile-topbar {
   display: none;
-  flex-direction: column;
-  justify-content: center;
-  gap: 5px;
-  width: 38px;
-  height: 38px;
-  background: #312e2b;
-  border: 1px solid #3c3a37;
-  border-radius: 8px;
-  padding: 8px;
-  cursor: pointer;
 }
 
-.burger-btn span {
-  display: block;
-  width: 100%;
-  height: 2px;
-  background: #ffffff;
-  border-radius: 2px;
-}
+@media (max-width: 900px) {
+  .mobile-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 110;
+    height: 54px;
+    background: #211f1c;
+    border-bottom: 1px solid #312e2b;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
 
-.mobile-nav {
-  display: none;
-  flex-direction: column;
-  background: #211f1c;
-  border-top: 1px solid #3c3a37;
-  padding: 14px 20px 18px;
-  gap: 8px;
-}
+  .mobile-burger {
+    background: #312e2b;
+    border: none;
+    color: #fff;
+    font-size: 18px;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+  }
 
-.mobile-link {
-  padding: 10px 12px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #e5e7eb;
-}
+  .mobile-logo {
+    font-weight: 900;
+    font-size: 19px;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
 
-.mobile-link.active {
-  background: rgba(129, 182, 76, 0.18);
-  color: #81b64c;
-}
+  .mobile-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
 
-.mobile-auth {
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid #312e2b;
-}
+  .mobile-login-btn {
+    background: #81b64c;
+    color: #fff;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13px;
+  }
 
-.full-width {
-  width: 100%;
-}
+  .chess-sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.22s ease;
+    width: 220px;
+  }
 
-@media (max-width: 860px) {
-  .desktop-nav {
+  .chess-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .flyout-panel {
     display: none;
   }
 
-  .burger-btn {
-    display: flex;
-  }
-
-  .mobile-nav {
-    display: flex;
-  }
-}
-
-@media (max-width: 480px) {
-  .btn-logout:not(.full-width) {
-    display: none;
+  .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 115;
   }
 }
 </style>

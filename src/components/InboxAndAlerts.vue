@@ -448,7 +448,7 @@ const handleReplyInConversation = async () => {
 .chess-comms-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   position: relative;
 }
 
@@ -457,57 +457,56 @@ const handleReplyInConversation = async () => {
 }
 
 .comm-icon-btn {
-  background: #2b2926;
-  border: 1px solid #3c3a37;
-  color: #bababa;
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
+  background: transparent;
+  border: none;
+  color: #989795;
+  width: 32px;
+  height: 30px;
+  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: 18px;
   cursor: pointer;
   position: relative;
-  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .comm-icon-btn:hover,
 .comm-icon-btn.active {
-  border-color: #81b64c;
   color: #ffffff;
   background: #312e2b;
 }
 
 .comm-badge {
   position: absolute;
-  top: -5px;
-  right: -5px;
+  top: -3px;
+  right: -3px;
   background: #e05252;
   color: #ffffff;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
   border-radius: 999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #21201d;
+  border: 2px solid #211f1c;
 }
 
 .comm-dropdown {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
+  position: fixed;
+  bottom: 48px;
+  left: 182px;
   width: 350px;
-  max-width: 92vw;
+  max-width: calc(100vw - 196px);
   background: #262421;
   border: 1px solid #3c3a37;
-  border-top: 3px solid #81b64c;
-  border-radius: 8px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
+  border-left: 3px solid #81b64c;
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85);
   z-index: 2600;
   overflow: hidden;
   color: #e5e7eb;
@@ -945,10 +944,11 @@ const handleReplyInConversation = async () => {
   text-align: center;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .comm-dropdown {
     position: fixed;
-    top: 76px;
+    top: 60px;
+    bottom: auto;
     left: 12px;
     right: 12px;
     width: auto;

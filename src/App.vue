@@ -10,7 +10,6 @@ import NewsSection from './components/NewsSection.vue'
 import Footer from './components/Footer.vue'
 import Forum from './components/Forum.vue'
 
-// Визначаємо стартову сторінку за URL (/forum або /)
 const currentPage = ref(window.location.pathname.startsWith('/forum') ? 'forum' : 'home')
 const selectedMode = ref(null)
 
@@ -53,8 +52,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="chess-app-shell">
-    <!-- Шапка платформи -->
+  <div class="chess-com-layout">
+    <!-- Ліва бічна панель навігації (як на Chess.com) -->
     <Header
       :active-page="currentPage"
       @open-home="navigateTo('home')"
@@ -63,53 +62,60 @@ onUnmounted(() => {
       @open-puzzles="scrollToSection('game-rooms')"
     />
 
-    <!-- Головна сторінка Chess.ua -->
-    <main v-if="currentPage === 'home'" class="app-main">
-      <div id="chess-arena">
-        <HeroSection
-          :selected-mode="selectedMode"
-          @open-forum="navigateTo('forum')"
-        />
-      </div>
+    <!-- Права основна область контенту -->
+    <div class="chess-content-area">
+      <!-- Головна сторінка -->
+      <main v-if="currentPage === 'home'" class="app-main">
+        <div id="chess-arena">
+          <HeroSection
+            :selected-mode="selectedMode"
+            @open-forum="navigateTo('forum')"
+          />
+        </div>
 
-      <div id="game-rooms">
-        <ServerList @select-mode="handleSelectMode" />
-      </div>
+        <div id="game-rooms">
+          <ServerList @select-mode="handleSelectMode" />
+        </div>
 
-      <div id="how-to-play">
-        <HowLoad @start-game="scrollToSection('chess-arena')" />
-      </div>
+        <div id="how-to-play">
+          <HowLoad @start-game="scrollToSection('chess-arena')" />
+        </div>
 
-      <div id="rules-and-specs">
-        <SystemRequirements />
-      </div>
+        <div id="rules-and-specs">
+          <SystemRequirements />
+        </div>
 
-      <div id="chess-news">
-        <NewsSection @open-forum="navigateTo('forum')" />
-      </div>
-    </main>
+        <div id="chess-news">
+          <NewsSection @open-forum="navigateTo('forum')" />
+        </div>
+      </main>
 
-    <!-- Форум шахової спільноти -->
-    <main v-else-if="currentPage === 'forum'" class="app-main forum-main-wrap">
-      <Forum @open-home="navigateTo('home')" />
-    </main>
+      <!-- Форум шахової спільноти -->
+      <main v-else-if="currentPage === 'forum'" class="app-main forum-main-wrap">
+        <Forum @open-home="navigateTo('home')" />
+      </main>
 
-    <!-- Підвал сайту -->
-    <Footer
-      @open-home="navigateTo('home')"
-      @open-forum="navigateTo('forum')"
-      @start-game="scrollToSection('chess-arena')"
-    />
+      <Footer
+        @open-home="navigateTo('home')"
+        @open-forum="navigateTo('forum')"
+        @start-game="scrollToSection('chess-arena')"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
-.chess-app-shell {
+.chess-com-layout {
+  min-height: 100vh;
+  background-color: #262421;
+  color: #ffffff;
+}
+
+.chess-content-area {
+  margin-left: 175px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: #1a1917;
-  color: #ffffff;
 }
 
 .app-main {
@@ -118,12 +124,16 @@ onUnmounted(() => {
 }
 
 .forum-main-wrap {
-  max-width: 1200px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 24px 20px 48px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
+  .chess-content-area {
+    margin-left: 0;
+  }
+
   .forum-main-wrap {
     padding: 16px 12px 36px;
   }
