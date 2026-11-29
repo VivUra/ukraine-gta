@@ -4,6 +4,7 @@ import { currentUser } from './utils/storage.js'
 
 import Header from './components/Header.vue'
 import HeroSection from './components/HeroSection.vue'
+import PlayBotsArena from './components/PlayBotsArena.vue'
 import ServerList from './components/ServerList.vue'
 import HowLoad from './components/HowLoad.vue'
 import SystemRequirements from './components/SystemRequirements.vue'
@@ -57,7 +58,7 @@ const scrollToSection = async (elementId) => {
 
 const handleSelectMode = (room) => {
   selectedMode.value = room
-  scrollToSection('chess-arena')
+  scrollToSection('play-bots-board')
 }
 
 const syncRouteWithHistory = () => {
@@ -82,16 +83,25 @@ onUnmounted(() => {
       @open-home="navigateTo('home')"
       @open-forum="navigateTo('forum')"
       @open-profile="(nick) => navigateTo('profile', nick)"
-      @start-game="scrollToSection('chess-arena')"
+      @start-game="scrollToSection('play-bots-board')"
       @open-puzzles="scrollToSection('game-rooms')"
     />
 
     <div class="chess-content-area">
       <!-- Головна сторінка -->
       <main v-if="currentPage === 'home'" class="app-main">
+        <!-- Інтерактивна арена гри з ботами 1-в-1 як на Chess.com -->
+        <div id="play-bots-board">
+          <PlayBotsArena
+            @open-forum="navigateTo('forum')"
+            @open-profile="(nick) => navigateTo('profile', nick)"
+          />
+        </div>
+
         <div id="chess-arena">
           <HeroSection
             :selected-mode="selectedMode"
+            @start-game="scrollToSection('play-bots-board')"
             @open-forum="navigateTo('forum')"
           />
         </div>
@@ -101,7 +111,7 @@ onUnmounted(() => {
         </div>
 
         <div id="how-to-play">
-          <HowLoad @start-game="scrollToSection('chess-arena')" />
+          <HowLoad @start-game="scrollToSection('play-bots-board')" />
         </div>
 
         <div id="rules-and-specs">
@@ -121,7 +131,7 @@ onUnmounted(() => {
           @close="navigateTo('home')"
           @open-profile="(nick) => navigateTo('profile', nick)"
           @open-forum="navigateTo('forum')"
-          @start-game="scrollToSection('chess-arena')"
+          @start-game="scrollToSection('play-bots-board')"
           @open-puzzles="scrollToSection('game-rooms')"
         />
       </main>
@@ -134,7 +144,7 @@ onUnmounted(() => {
       <Footer
         @open-home="navigateTo('home')"
         @open-forum="navigateTo('forum')"
-        @start-game="scrollToSection('chess-arena')"
+        @start-game="scrollToSection('play-bots-board')"
       />
     </div>
   </div>
