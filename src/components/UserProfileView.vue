@@ -553,7 +553,7 @@
     </div>
 
     <!-- ==================== МОДАЛКА РЕДАГУВАННЯ ПРОФІЛЮ ==================== -->
-    <div v-if="isEditModalOpen" class="modal-overlay" @click.self="isEditModalOpen = false">
+    <div v-if="canEditProfile && isEditModalOpen" class="modal-overlay" @click.self="isEditModalOpen = false">
       <div class="banner-modal-box">
         <h3>Редагувати профіль</h3>
 
@@ -587,7 +587,7 @@
     </div>
 
     <!-- ==================== МОДАЛКА РЕДАГУВАННЯ БАНЕРА ==================== -->
-    <div v-if="isBannerModalOpen" class="modal-overlay" @click.self="isBannerModalOpen = false">
+    <div v-if="canEditProfile && isBannerModalOpen" class="modal-overlay" @click.self="isBannerModalOpen = false">
       <div class="banner-modal-box">
         <h3>Редагувати банер профілю</h3>
         <p>Вставте пряме посилання (URL) на зображення для шапки профілю:</p>
@@ -720,16 +720,16 @@ const extraBadges = computed(() =>
 )
 
 const myLevel = computed(() => getRoleLevel(currentUser.value?.role))
-const isOwnProfile = computed(
-  () => currentUser.value?.nickname?.toLowerCase() === targetUser.value.nickname?.toLowerCase()
-)
+const isOwnProfile = computed(() => {
+  if (!currentUser.value?.nickname || !targetUser.value.nickname) return false
+  return currentUser.value.nickname.trim().toLowerCase() === targetUser.value.nickname.trim().toLowerCase()
+})
 const isCurrentUserMuted = computed(() =>
   Boolean(currentUser.value?.muteUntil && currentUser.value.muteUntil > Date.now())
 )
 
-const canEditProfile = computed(() =>
-  Boolean(isOwnProfile.value || myLevel.value >= 8)
-)
+// Редагувати профіль і банер може виключно сам власник профілю
+const canEditProfile = computed(() => Boolean(isOwnProfile.value))
 
 const bannerStyle = computed(() => {
   if (targetUser.value.bannerUrl) {
@@ -813,6 +813,7 @@ const editForm = reactive({
 })
 
 const openEditModal = () => {
+  if (!canEditProfile.value) return
   editForm.realName = targetUser.value.realName || ''
   editForm.city = targetUser.value.city || ''
   editForm.title = targetUser.value.title || ''
@@ -823,6 +824,10 @@ const openEditModal = () => {
 }
 
 const saveProfileChanges = async () => {
+  if (!canEditProfile.value) {
+    isEditModalOpen.value = false
+    return
+  }
   await updateUserProfile({
     realName: editForm.realName.trim(),
     city: editForm.city.trim(),
@@ -842,11 +847,18 @@ const saveProfileChanges = async () => {
 const isBannerModalOpen = ref(false)
 const bannerInput = ref('')
 watch(isBannerModalOpen, (opened) => {
-  if (opened) bannerInput.value = targetUser.value.bannerUrl || ''
+  if (opened && canEditProfile.value) {
+    bannerInput.value = targetUser.value.bannerUrl || ''
+  } else {
+    isBannerModalOpen.value = false
+  }
 })
 
 const saveProfileBanner = async () => {
-  if (!targetUser.value.id) return
+  if (!canEditProfile.value || !targetUser.value.id) {
+    isBannerModalOpen.value = false
+    return
+  }
   await updateUserBanner(targetUser.value.id, bannerInput.value)
   isBannerModalOpen.value = false
 }

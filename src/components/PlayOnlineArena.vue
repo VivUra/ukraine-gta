@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Chess } from 'chess.js'
 import { Icon } from '@iconify/vue'
 import {
@@ -17,11 +17,11 @@ import {
 import { db } from '../firebase.js'
 import { currentUser, updateUserProfile } from '../utils/storage.js'
 import { usersByNick, allUsersList, initForumListeners } from '../forumStore.js'
-import { computeBotMove, detectOpening } from '../utils/botEngine.js'
+import { detectOpening } from '../utils/botEngine.js'
 
 const emit = defineEmits(['open-bots', 'open-profile', 'open-forum'])
 
-// Налаштування дошки та звуків (синхронізовано з PlayBotsArena)
+// Налаштування дошки та звуків
 const savedRaw = localStorage.getItem('chess_ua_board_settings_v2')
 const settings = reactive({
   pieceStyle: 'neo',
@@ -139,12 +139,20 @@ const playChessSound = (type = 'move') => {
   }
 }
 
-// ==================== СТАН ЛОБІ ТА СТВОРЕННЯ ЗАПИТУ (ВІДЕО 1 - LICHESS) ====================
+// ==================== СТАН ЛОБІ ТА СТВОРЕННЯ ЗАПИТУ (ЛИШЕ РЕАЛЬНІ ГРАВЦІ) ====================
 const viewMode = ref('lobby') // 'lobby' | 'game'
 const lobbyTab = ref('lobby') // 'quick' | 'lobby' | 'playing'
 const isCreateModalOpen = ref(false)
 const isFriendChallengeOpen = ref(false)
 const friendSearchInput = ref('')
+const lobbyToastMsg = ref('')
+
+const showLobbyNotice = (msg) => {
+  lobbyToastMsg.value = msg
+  setTimeout(() => {
+    lobbyToastMsg.value = ''
+  }, 3200)
+}
 
 const quickPools = [
   { minutes: 1, increment: 0, label: 'Куля' },
@@ -162,81 +170,23 @@ const quickPools = [
 
 const seekForm = reactive({
   variant: 'Стандартні шахи',
-  timeControl: 'realtime', // 'realtime' | 'correspondence' | 'unlimited'
+  timeControl: 'realtime',
   minutes: 3,
   increment: 2,
   rated: true,
   ratingMinOffset: -500,
   ratingMaxOffset: 500,
-  color: 'random' // 'b' | 'random' | 'w'
+  color: 'random'
 })
 
 const myPlayerNick = computed(() => currentUser.value?.nickname || 'Гість_UA')
 const myPlayerElo = computed(() => currentUser.value?.elo ?? 1200)
 const myPlayerAvatar = computed(() => currentUser.value?.avatarUrl || '')
 
-// Живі запити на гру з Firestore + демонстраційні запити онлайн-гравців
+// Виключно реальні запити на гру з Firestore (без ботів)
 const liveSeeks = ref([])
+const activeOnlineGames = ref([])
 const myActiveSeekId = ref(null)
-
-const demoSeeks = [
-  {
-    id: 'demo-1',
-    creatorNick: 'MinaIbrahimMaher',
-    creatorElo: 1113,
-    creatorAvatar: '',
-    creatorFlag: '🇪🇬',
-    minutes: 3,
-    increment: 2,
-    variant: 'Стандартні шахи',
-    rated: true,
-    color: 'random',
-    isBotMatchmaking: true
-  },
-  {
-    id: 'demo-2',
-    creatorNick: 'Taras_Kyiv',
-    creatorElo: 1340,
-    creatorAvatar: '',
-    creatorFlag: '🇺🇦',
-    minutes: 5,
-    increment: 0,
-    variant: 'Стандартні шахи',
-    rated: true,
-    color: 'random',
-    isBotMatchmaking: true
-  },
-  {
-    id: 'demo-3',
-    creatorNick: 'OlenaChess',
-    creatorElo: 1215,
-    creatorAvatar: '',
-    creatorFlag: '🇺🇦',
-    minutes: 10,
-    increment: 0,
-    variant: 'Стандартні шахи',
-    rated: false,
-    color: 'w',
-    isBotMatchmaking: true
-  },
-  {
-    id: 'demo-4',
-    creatorNick: 'LvivGambit',
-    creatorElo: 1480,
-    creatorAvatar: '',
-    creatorFlag: '🇺🇦',
-    minutes: 3,
-    increment: 0,
-    variant: 'Стандартні шахи',
-    rated: true,
-    color: 'b',
-    isBotMatchmaking: true
-  }
-]
-
-const combinedLobbySeeks = computed(() => {
-  return [...liveSeeks.value, ...demoSeeks]
-})
 
 const getTimeCategoryIcon = (mins) => {
   if (mins <= 2) return '🔥'
@@ -252,15 +202,15 @@ const getTimeCategoryName = (mins) => {
   return 'Класика'
 }
 
-// Підписка на відкриті запити в реальному часі
 let unsubSeeks = null
+let unsubGamesList = null
 let unsubActiveGame = null
 
 onMounted(() => {
   initForumListeners()
   try {
-    const q = query(collection(db, 'chess_seeks'), orderBy('createdAt', 'desc'), limit(30))
-    unsubSeeks = onSnapshot(q, (snap) => {
+    const qSeeks = query(collection(db, 'chess_seeks'), orderBy('createdAt', 'desc'), limit(40))
+    unsubSeeks = onSnapshot(qSeeks, (snap) => {
       const items = []
       snap.forEach((docSnap) => {
         const d = docSnap.data()
@@ -273,62 +223,69 @@ onMounted(() => {
       })
       liveSeeks.value = items
     })
+
+    const qGames = query(collection(db, 'chess_online_games'), orderBy('createdAt', 'desc'), limit(20))
+    unsubGamesList = onSnapshot(qGames, (snap) => {
+      const games = []
+      snap.forEach((docSnap) => {
+        const d = docSnap.data()
+        if (d.status === 'active') {
+          games.push({ id: docSnap.id, ...d })
+        }
+      })
+      activeOnlineGames.value = games
+    })
   } catch {
-    // Fallback якщо офлайн
+    // Fallback
   }
 })
 
 onUnmounted(() => {
   if (unsubSeeks) unsubSeeks()
+  if (unsubGamesList) unsubGamesList()
   if (unsubActiveGame) unsubActiveGame()
   if (clockInterval) clearInterval(clockInterval)
 })
 
-const createSeekWithColor = async (chosenColor) => {
-  seekForm.color = chosenColor
-  isCreateModalOpen.value = false
-
+const openCreateSeekModal = () => {
   if (!currentUser.value) {
-    startInstantSimulatedMatch({
-      opponentNick: 'MinaIbrahimMaher',
-      opponentElo: 1113,
-      opponentFlag: '🇪🇬',
-      minutes: seekForm.minutes,
-      increment: seekForm.increment,
-      rated: seekForm.rated,
-      colorChoice: chosenColor
-    })
+    window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
+    return
+  }
+  isCreateModalOpen.value = true
+}
+
+const createSeekWithColor = async (chosenColor) => {
+  if (!currentUser.value) {
+    window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
     return
   }
 
-  try {
-    const docRef = await addDoc(collection(db, 'chess_seeks'), {
-      creatorId: currentUser.value.id || '',
-      creatorNick: myPlayerNick.value,
-      creatorElo: myPlayerElo.value,
-      creatorAvatar: myPlayerAvatar.value,
-      creatorFlag: '🇺🇦',
-      minutes: Number(seekForm.minutes),
-      increment: Number(seekForm.increment),
-      variant: seekForm.variant,
-      rated: Boolean(seekForm.rated),
-      color: chosenColor,
-      status: 'open',
-      createdAt: serverTimestamp()
-    })
-    myActiveSeekId.value = docRef.id
-    lobbyTab.value = 'lobby'
-  } catch {
-    startInstantSimulatedMatch({
-      opponentNick: 'MinaIbrahimMaher',
-      opponentElo: 1113,
-      opponentFlag: '🇪🇬',
-      minutes: seekForm.minutes,
-      increment: seekForm.increment,
-      rated: seekForm.rated,
-      colorChoice: chosenColor
-    })
+  seekForm.color = chosenColor
+  isCreateModalOpen.value = false
+
+  // Якщо у користувача вже є відкритий запит — видаляємо старий
+  if (myActiveSeekId.value) {
+    await cancelMySeek(myActiveSeekId.value)
   }
+
+  const docRef = await addDoc(collection(db, 'chess_seeks'), {
+    creatorId: currentUser.value.id || '',
+    creatorNick: myPlayerNick.value,
+    creatorElo: myPlayerElo.value,
+    creatorAvatar: myPlayerAvatar.value,
+    creatorFlag: '🇺🇦',
+    minutes: Number(seekForm.minutes),
+    increment: Number(seekForm.increment),
+    variant: seekForm.variant,
+    rated: Boolean(seekForm.rated),
+    color: chosenColor,
+    status: 'open',
+    createdAt: serverTimestamp()
+  })
+  myActiveSeekId.value = docRef.id
+  lobbyTab.value = 'lobby'
+  showLobbyNotice(`Запит (${seekForm.minutes}+${seekForm.increment}) створено! Очікуємо реального суперника...`)
 }
 
 const cancelMySeek = async (seekId) => {
@@ -340,141 +297,131 @@ const cancelMySeek = async (seekId) => {
   if (myActiveSeekId.value === seekId) myActiveSeekId.value = null
 }
 
-const handleQuickStartPool = (pool) => {
+// Швидкий старт: шукає реального суперника з таким же контролем часу або створює запит у лобі
+const handleQuickStartPool = async (pool) => {
+  if (!currentUser.value) {
+    window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
+    return
+  }
+
+  const matchingSeek = liveSeeks.value.find(
+    (s) =>
+      s.creatorNick.toLowerCase() !== myPlayerNick.value.toLowerCase() &&
+      Number(s.minutes) === pool.minutes &&
+      Number(s.increment) === pool.increment
+  )
+
+  if (matchingSeek) {
+    await handleAcceptSeek(matchingSeek)
+    return
+  }
+
   seekForm.minutes = pool.minutes
   seekForm.increment = pool.increment
   seekForm.rated = true
-  startInstantSimulatedMatch({
-    opponentNick: 'MinaIbrahimMaher',
-    opponentElo: 1113,
-    opponentFlag: '🇪🇬',
-    minutes: pool.minutes,
-    increment: pool.increment,
-    rated: true,
-    colorChoice: 'random'
-  })
+  await createSeekWithColor('random')
 }
 
 const handleAcceptSeek = async (seek) => {
-  if (seek.creatorNick === myPlayerNick.value) {
+  if (!currentUser.value) {
+    window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
+    return
+  }
+
+  if (seek.creatorNick.toLowerCase() === myPlayerNick.value.toLowerCase()) {
     await cancelMySeek(seek.id)
+    showLobbyNotice('Ваш запит на гру скасовано.')
     return
   }
 
-  if (seek.isBotMatchmaking || !currentUser.value) {
-    startInstantSimulatedMatch({
-      opponentNick: seek.creatorNick,
-      opponentElo: seek.creatorElo,
-      opponentFlag: seek.creatorFlag || '🇺🇦',
-      minutes: seek.minutes,
-      increment: seek.increment,
-      rated: seek.rated,
-      colorChoice: seek.color === 'w' ? 'b' : seek.color === 'b' ? 'w' : 'random'
-    })
-    return
-  }
+  const creatorPlaysWhite =
+    seek.color === 'w' ? true : seek.color === 'b' ? false : Math.random() < 0.5
 
-  try {
-    const creatorPlaysWhite =
-      seek.color === 'w' ? true : seek.color === 'b' ? false : Math.random() < 0.5
+  const whitePlayer = creatorPlaysWhite
+    ? {
+        nick: seek.creatorNick,
+        elo: seek.creatorElo,
+        avatar: seek.creatorAvatar || '',
+        flag: seek.creatorFlag || '🇺🇦'
+      }
+    : {
+        nick: myPlayerNick.value,
+        elo: myPlayerElo.value,
+        avatar: myPlayerAvatar.value,
+        flag: '🇺🇦'
+      }
 
-    const whitePlayer = creatorPlaysWhite
-      ? {
-          nick: seek.creatorNick,
-          elo: seek.creatorElo,
-          avatar: seek.creatorAvatar || '',
-          flag: seek.creatorFlag || '🇺🇦'
-        }
-      : {
-          nick: myPlayerNick.value,
-          elo: myPlayerElo.value,
-          avatar: myPlayerAvatar.value,
-          flag: '🇺🇦'
-        }
+  const blackPlayer = creatorPlaysWhite
+    ? {
+        nick: myPlayerNick.value,
+        elo: myPlayerElo.value,
+        avatar: myPlayerAvatar.value,
+        flag: '🇺🇦'
+      }
+    : {
+        nick: seek.creatorNick,
+        elo: seek.creatorElo,
+        avatar: seek.creatorAvatar || '',
+        flag: seek.creatorFlag || '🇺🇦'
+      }
 
-    const blackPlayer = creatorPlaysWhite
-      ? {
-          nick: myPlayerNick.value,
-          elo: myPlayerElo.value,
-          avatar: myPlayerAvatar.value,
-          flag: '🇺🇦'
-        }
-      : {
-          nick: seek.creatorNick,
-          elo: seek.creatorElo,
-          avatar: seek.creatorAvatar || '',
-          flag: seek.creatorFlag || '🇺🇦'
-        }
+  const initialMs = Number(seek.minutes) * 60 * 1000
+  const gameDoc = await addDoc(collection(db, 'chess_online_games'), {
+    white: whitePlayer,
+    black: blackPlayer,
+    fen: new Chess().fen(),
+    history: [],
+    lastMove: null,
+    minutes: Number(seek.minutes),
+    increment: Number(seek.increment),
+    rated: Boolean(seek.rated),
+    whiteTimeMs: initialMs,
+    blackTimeMs: initialMs,
+    status: 'active',
+    winner: '',
+    winReason: '',
+    drawOfferBy: '',
+    chat: [
+      {
+        id: 'sys-1',
+        system: true,
+        text: `НОВА ПАРТІЯ: ${whitePlayer.nick} (${whitePlayer.elo}) vs ${blackPlayer.nick} (${blackPlayer.elo}) (${seek.minutes} + ${seek.increment})`
+      }
+    ],
+    createdAt: serverTimestamp()
+  })
 
-    const initialMs = seek.minutes * 60 * 1000
-    const gameDoc = await addDoc(collection(db, 'chess_online_games'), {
-      white: whitePlayer,
-      black: blackPlayer,
-      fen: new Chess().fen(),
-      history: [],
-      minutes: seek.minutes,
-      increment: seek.increment,
-      rated: seek.rated,
-      whiteTimeMs: initialMs,
-      blackTimeMs: initialMs,
-      status: 'active',
-      winner: '',
-      winReason: '',
-      drawOfferBy: '',
-      chat: [],
-      createdAt: serverTimestamp()
-    })
+  await updateDoc(doc(db, 'chess_seeks', seek.id), {
+    status: 'matched',
+    gameId: gameDoc.id
+  })
 
-    await updateDoc(doc(db, 'chess_seeks', seek.id), {
-      status: 'matched',
-      gameId: gameDoc.id
-    })
-
-    joinOnlineGame(gameDoc.id)
-  } catch {
-    startInstantSimulatedMatch({
-      opponentNick: seek.creatorNick,
-      opponentElo: seek.creatorElo,
-      opponentFlag: seek.creatorFlag || '🇺🇦',
-      minutes: seek.minutes,
-      increment: seek.increment,
-      rated: seek.rated,
-      colorChoice: 'random'
-    })
-  }
+  joinOnlineGame(gameDoc.id)
 }
 
 const sendDirectChallengeToFriend = async (friend) => {
-  isFriendChallengeOpen.value = false
-  if (currentUser.value) {
-    try {
-      await addDoc(collection(db, 'forum_conversations'), {
-        participants: [myPlayerNick.value.toLowerCase(), friend.nickname.toLowerCase()],
-        senderNick: myPlayerNick.value,
-        recipientNick: friend.nickname,
-        title: `⚔️ Виклик на шахову партію (${seekForm.minutes}+${seekForm.increment})`,
-        content: `Привіт! Я кинув тобі виклик у шахи (${seekForm.minutes} хв + ${seekForm.increment} сек). Заходь у «Грати Онлайн»!`,
-        createdAt: serverTimestamp()
-      })
-    } catch {
-      // Ігноруємо помилку надсилання сповіщення
-    }
+  if (!currentUser.value) {
+    window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
+    return
   }
-  startInstantSimulatedMatch({
-    opponentNick: friend.nickname,
-    opponentElo: friend.elo || 1200,
-    opponentFlag: '🇺🇦',
-    minutes: seekForm.minutes,
-    increment: seekForm.increment,
-    rated: true,
-    colorChoice: 'random'
+  isFriendChallengeOpen.value = false
+
+  await addDoc(collection(db, 'forum_conversations'), {
+    participants: [myPlayerNick.value.toLowerCase(), friend.nickname.toLowerCase()],
+    senderNick: myPlayerNick.value,
+    recipientNick: friend.nickname,
+    title: `⚔️ Виклик на шахову партію (${seekForm.minutes}+${seekForm.increment})`,
+    content: `Привіт! Я створив запит на гру (${seekForm.minutes} хв + ${seekForm.increment} сек) у розділі «Грати Онлайн». Заходь у Лобі та приймай виклик!`,
+    createdAt: serverTimestamp()
   })
+
+  await createSeekWithColor('random')
+  showLobbyNotice(`Виклик надіслано гравцю ${friend.nickname}, а запит відкрито у Лобі!`)
 }
 
 // ==================== СТАН ПАРТІЇ (ВІДЕО 2 - CHESS.COM) ====================
 const activeGameId = ref(null)
-const isSimulatedOpponent = ref(false)
-const boardFlipped = ref(false)
+const manualFlipOffset = ref(false)
 const rightTab = ref('game') // 'game' | 'chat' | 'info'
 const showVsBanner = ref(false)
 
@@ -486,13 +433,13 @@ const legalTargets = ref([])
 const lastMove = ref(null)
 
 const gameMeta = reactive({
-  white: { nick: 'VivUra', elo: 1142, avatar: '', flag: '🇺🇦' },
-  black: { nick: 'MinaIbrahimMaher', elo: 1113, avatar: '', flag: '🇪🇬' },
+  white: { nick: '', elo: 1200, avatar: '', flag: '🇺🇦' },
+  black: { nick: '', elo: 1200, avatar: '', flag: '🇺🇦' },
   minutes: 3,
   increment: 2,
   rated: true,
-  status: 'active', // 'active' | 'finished'
-  winner: '', // 'w' | 'b' | 'draw'
+  status: 'active',
+  winner: '',
   winReason: '',
   drawOfferBy: '',
   chat: []
@@ -502,7 +449,7 @@ const whiteTimeMs = ref(180000)
 const blackTimeMs = ref(180000)
 let clockInterval = null
 
-// Взаємодія з профілем суперника (поповер як на 0:22–0:30 відео 2)
+// Взаємодія з профілем суперника
 const showOpponentCard = ref(false)
 const opponentFriendAdded = ref(false)
 const opponentBlocked = ref(false)
@@ -515,23 +462,31 @@ const triggerOpponentToast = (msg) => {
   }, 2600)
 }
 
+// Точне визначення кольору поточного користувача в матчі
 const playerColor = computed(() => {
-  if (gameMeta.black.nick.toLowerCase() === myPlayerNick.value.toLowerCase()) return 'b'
+  const me = myPlayerNick.value.trim().toLowerCase()
+  if (gameMeta.black.nick.trim().toLowerCase() === me) return 'b'
   return 'w'
 })
 
-const topPlayer = computed(() => {
-  const showBlackOnTop = !boardFlipped.value ? playerColor.value === 'w' : playerColor.value === 'b'
-  return showBlackOnTop
-    ? { ...gameMeta.black, color: 'b', timeMs: blackTimeMs.value }
-    : { ...gameMeta.white, color: 'w', timeMs: whiteTimeMs.value }
+// Чи має дошка бути перевернутою (чорні знизу)
+const isBoardFlipped = computed(() => {
+  const baseFlipped = playerColor.value === 'b'
+  return manualFlipOffset.value ? !baseFlipped : baseFlipped
 })
 
-const bottomPlayer = computed(() => {
-  const showWhiteOnBottom = !boardFlipped.value ? playerColor.value === 'w' : playerColor.value === 'b'
-  return showWhiteOnBottom
+// Верхній гравець (завжди суперник)
+const topPlayer = computed(() => {
+  return isBoardFlipped.value
     ? { ...gameMeta.white, color: 'w', timeMs: whiteTimeMs.value }
     : { ...gameMeta.black, color: 'b', timeMs: blackTimeMs.value }
+})
+
+// Нижній гравець (завжди ВИ — і ваші фігури завжди знизу!)
+const bottomPlayer = computed(() => {
+  return isBoardFlipped.value
+    ? { ...gameMeta.black, color: 'b', timeMs: blackTimeMs.value }
+    : { ...gameMeta.white, color: 'w', timeMs: whiteTimeMs.value }
 })
 
 const formatClock = (ms) => {
@@ -564,85 +519,9 @@ const startClockTimer = () => {
   }, 200)
 }
 
-const startInstantSimulatedMatch = ({
-  opponentNick,
-  opponentElo,
-  opponentFlag,
-  minutes,
-  increment,
-  rated,
-  colorChoice
-}) => {
-  if (unsubActiveGame) {
-    unsubActiveGame()
-    unsubActiveGame = null
-  }
-  activeGameId.value = null
-  isSimulatedOpponent.value = true
-
-  const playAsWhite =
-    colorChoice === 'w' ? true : colorChoice === 'b' ? false : Math.random() < 0.5
-
-  const meObj = {
-    nick: myPlayerNick.value,
-    elo: myPlayerElo.value,
-    avatar: myPlayerAvatar.value,
-    flag: '🇺🇦'
-  }
-  const oppObj = {
-    nick: opponentNick,
-    elo: opponentElo,
-    avatar: usersByNick.value[opponentNick.toLowerCase()]?.avatarUrl || '',
-    flag: opponentFlag || '🇺🇦'
-  }
-
-  gameMeta.white = playAsWhite ? meObj : oppObj
-  gameMeta.black = playAsWhite ? oppObj : meObj
-  gameMeta.minutes = Number(minutes)
-  gameMeta.increment = Number(increment)
-  gameMeta.rated = Boolean(rated)
-  gameMeta.status = 'active'
-  gameMeta.winner = ''
-  gameMeta.winReason = ''
-  gameMeta.drawOfferBy = ''
-  gameMeta.chat = [
-    {
-      id: 'sys-1',
-      system: true,
-      text: `НОВА ПАРТІЯ: ${gameMeta.white.nick} (${gameMeta.white.elo}) vs ${gameMeta.black.nick} (${gameMeta.black.elo}) (${minutes} + ${increment})`
-    }
-  ]
-
-  chess.reset()
-  boardFen.value = chess.fen()
-  moveHistory.value = []
-  lastMove.value = null
-  selectedSquare.value = null
-  legalTargets.value = []
-  boardFlipped.value = !playAsWhite
-
-  const initMs = Number(minutes) * 60 * 1000
-  whiteTimeMs.value = initMs
-  blackTimeMs.value = initMs
-
-  viewMode.value = 'game'
-  rightTab.value = 'game'
-  showVsBanner.value = true
-  setTimeout(() => {
-    showVsBanner.value = false
-  }, 2200)
-
-  playChessSound('start')
-  startClockTimer()
-
-  if (!playAsWhite) {
-    scheduleSimulatedReply()
-  }
-}
-
 const joinOnlineGame = (gameId) => {
   activeGameId.value = gameId
-  isSimulatedOpponent.value = false
+  manualFlipOffset.value = false
   viewMode.value = 'game'
   rightTab.value = 'game'
   showVsBanner.value = true
@@ -667,6 +546,7 @@ const joinOnlineGame = (gameId) => {
     gameMeta.chat = d.chat || []
     whiteTimeMs.value = d.whiteTimeMs
     blackTimeMs.value = d.blackTimeMs
+    if (d.lastMove) lastMove.value = d.lastMove
 
     if (d.fen !== boardFen.value) {
       chess.load(d.fen)
@@ -674,20 +554,26 @@ const joinOnlineGame = (gameId) => {
       moveHistory.value = d.history || []
       playChessSound('move')
     }
-    boardFlipped.value = playerColor.value === 'b'
     startClockTimer()
   })
 }
 
+watch(
+  () => currentUser.value?.nickname,
+  () => {
+    manualFlipOffset.value = false
+  }
+)
+
 // Дошка та фігури
 const displayRanks = computed(() => {
   const ranks = ['8', '7', '6', '5', '4', '3', '2', '1']
-  return !boardFlipped.value ? ranks : [...ranks].reverse()
+  return !isBoardFlipped.value ? ranks : [...ranks].reverse()
 })
 
 const displayFiles = computed(() => {
   const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
-  return !boardFlipped.value ? files : [...files].reverse()
+  return !isBoardFlipped.value ? files : [...files].reverse()
 })
 
 const boardSquares = computed(() => {
@@ -793,35 +679,6 @@ const concludeMatch = async (winnerColor, reason) => {
   }
 }
 
-const scheduleSimulatedReply = () => {
-  if (gameMeta.status !== 'active') return
-  const delay = 700 + Math.floor(Math.random() * 1100)
-  setTimeout(async () => {
-    if (gameMeta.status !== 'active') return
-    const moveObj = computeBotMove(chess.fen(), 4)
-    if (!moveObj) return
-
-    const executed = chess.move(moveObj)
-    boardFen.value = chess.fen()
-    moveHistory.value = chess.history()
-    lastMove.value = { from: executed.from, to: executed.to }
-
-    if (executed.color === 'w') whiteTimeMs.value += gameMeta.increment * 1000
-    else blackTimeMs.value += gameMeta.increment * 1000
-
-    if (chess.inCheck()) playChessSound('check')
-    else if (executed.flags.includes('k') || executed.flags.includes('q')) playChessSound('castle')
-    else if (executed.captured) playChessSound('capture')
-    else playChessSound('move')
-
-    if (chess.isCheckmate()) {
-      await concludeMatch(executed.color, 'Мат')
-    } else if (chess.isDraw()) {
-      await concludeMatch('draw', 'Нічия')
-    }
-  }, delay)
-}
-
 const executeMove = async (from, to) => {
   if (gameMeta.status !== 'active') return false
   if (chess.turn() !== playerColor.value) return false
@@ -847,8 +704,10 @@ const executeMove = async (from, to) => {
     await updateDoc(doc(db, 'chess_online_games', activeGameId.value), {
       fen: boardFen.value,
       history: moveHistory.value,
+      lastMove: lastMove.value,
       whiteTimeMs: whiteTimeMs.value,
-      blackTimeMs: blackTimeMs.value
+      blackTimeMs: blackTimeMs.value,
+      drawOfferBy: ''
     })
   }
 
@@ -859,10 +718,6 @@ const executeMove = async (from, to) => {
   if (chess.isDraw()) {
     await concludeMatch('draw', 'Нічия')
     return true
-  }
-
-  if (isSimulatedOpponent.value) {
-    scheduleSimulatedReply()
   }
   return true
 }
@@ -902,16 +757,20 @@ const handleDrop = async (targetSq) => {
   await executeMove(from, targetSq)
 }
 
-const offerDraw = () => {
-  if (gameMeta.status !== 'active') return
-  if (isSimulatedOpponent.value) {
-    gameMeta.chat.push({
-      id: Date.now(),
-      sender: topPlayer.value.nick,
-      text: 'Я відхиляю пропозицію нічиєї, граємо далі!'
-    })
-    rightTab.value = 'chat'
+const offerDraw = async () => {
+  if (gameMeta.status !== 'active' || !activeGameId.value) return
+  if (gameMeta.drawOfferBy && gameMeta.drawOfferBy !== myPlayerNick.value) {
+    await concludeMatch('draw', 'За згодою сторін')
+    return
   }
+  const updatedChat = [
+    ...gameMeta.chat,
+    { id: Date.now(), system: true, text: `${myPlayerNick.value} пропонує нічию` }
+  ]
+  await updateDoc(doc(db, 'chess_online_games', activeGameId.value), {
+    drawOfferBy: myPlayerNick.value,
+    chat: updatedChat
+  })
 }
 
 const resignOnlineGame = async () => {
@@ -930,12 +789,13 @@ const sendGameChat = async () => {
     sender: myPlayerNick.value,
     text: txt
   }
-  gameMeta.chat.push(msg)
+  const updatedChat = [...gameMeta.chat, msg]
+  gameMeta.chat = updatedChat
   chatInput.value = ''
 
   if (activeGameId.value) {
     await updateDoc(doc(db, 'chess_online_games', activeGameId.value), {
-      chat: gameMeta.chat
+      chat: updatedChat
     })
   }
 }
@@ -950,7 +810,7 @@ const filteredFriendsList = computed(() => {
 
 <template>
   <section class="online-chess-page">
-    <!-- ==================== РЕЖИМ 1: ЛОБІ ТА СТВОРЕННЯ ВИКЛИКУ (ЯК НА 1-МУ ВІДЕО) ==================== -->
+    <!-- ==================== РЕЖИМ 1: ЛОБІ ТА СТВОРЕННЯ ВИКЛИКУ (ЛИШЕ РЕАЛЬНІ ЛЮДИ) ==================== -->
     <div v-if="viewMode === 'lobby'" class="lobby-container">
       <div class="lobby-main-card">
         <div class="lobby-tabs-header">
@@ -968,7 +828,7 @@ const filteredFriendsList = computed(() => {
             :class="{ active: lobbyTab === 'lobby' }"
             @click="lobbyTab = 'lobby'"
           >
-            Лобі ({{ combinedLobbySeeks.length }})
+            Лобі ({{ liveSeeks.length }})
           </button>
           <button
             type="button"
@@ -976,8 +836,12 @@ const filteredFriendsList = computed(() => {
             :class="{ active: lobbyTab === 'playing' }"
             @click="lobbyTab = 'playing'"
           >
-            Грати
+            Грати ({{ activeOnlineGames.length }})
           </button>
+        </div>
+
+        <div v-if="lobbyToastMsg" class="lobby-banner-notice">
+          {{ lobbyToastMsg }}
         </div>
 
         <!-- Вкладка 1: Сітка швидкого старту 3x4 -->
@@ -996,16 +860,23 @@ const filteredFriendsList = computed(() => {
           <button
             type="button"
             class="pool-tile custom-tile"
-            @click="isCreateModalOpen = true"
+            @click="openCreateSeekModal"
           >
             <span class="pool-time">Створити</span>
             <span class="pool-type">гру</span>
           </button>
         </div>
 
-        <!-- Вкладка 2: Жива таблиця викликів «Лобі» -->
+        <!-- Вкладка 2: Жива таблиця викликів «Лобі» (лише реальні гравці) -->
         <div v-else-if="lobbyTab === 'lobby'" class="lobby-table-wrap">
-          <table class="seeks-table">
+          <div v-if="liveSeeks.length === 0" class="lobby-empty-tab">
+            <p>Наразі немає відкритих викликів від гравців. Створіть власний запит на гру!</p>
+            <button type="button" class="btn-green-action" @click="openCreateSeekModal">
+              + Створити запит на гру
+            </button>
+          </div>
+
+          <table v-else class="seeks-table">
             <thead>
               <tr>
                 <th></th>
@@ -1017,10 +888,10 @@ const filteredFriendsList = computed(() => {
             </thead>
             <tbody>
               <tr
-                v-for="seek in combinedLobbySeeks"
+                v-for="seek in liveSeeks"
                 :key="seek.id"
                 class="seek-row"
-                :class="{ 'my-seek-row': seek.creatorNick === myPlayerNick }"
+                :class="{ 'my-seek-row': seek.creatorNick.toLowerCase() === myPlayerNick.toLowerCase() }"
                 @click="handleAcceptSeek(seek)"
               >
                 <td class="col-color">
@@ -1028,7 +899,12 @@ const filteredFriendsList = computed(() => {
                 </td>
                 <td class="col-player">
                   <strong>{{ seek.creatorNick }}</strong>
-                  <span v-if="seek.creatorNick === myPlayerNick" class="my-tag">(Ваш запит — натисніть, щоб скасувати)</span>
+                  <span
+                    v-if="seek.creatorNick.toLowerCase() === myPlayerNick.toLowerCase()"
+                    class="my-tag"
+                  >
+                    (Ваш запит — натисніть, щоб скасувати)
+                  </span>
                 </td>
                 <td class="col-elo">{{ seek.creatorElo }}</td>
                 <td class="col-time">{{ seek.minutes }}+{{ seek.increment }}</td>
@@ -1041,18 +917,53 @@ const filteredFriendsList = computed(() => {
           </table>
         </div>
 
-        <!-- Вкладка 3: Активні партії -->
-        <div v-else class="lobby-empty-tab">
-          <p>Оберіть виклик у «Лобі» або створіть власний запит на гру праворуч.</p>
-          <button type="button" class="btn-green-action" @click="isCreateModalOpen = true">
-            + Створити запит на гру
-          </button>
+        <!-- Вкладка 3: Активні партії реальних гравців -->
+        <div v-else class="lobby-table-wrap">
+          <div v-if="activeOnlineGames.length === 0" class="lobby-empty-tab">
+            <p>Зараз немає активних онлайн-партій.</p>
+            <button type="button" class="btn-green-action" @click="openCreateSeekModal">
+              + Створити запит на гру
+            </button>
+          </div>
+
+          <table v-else class="seeks-table">
+            <thead>
+              <tr>
+                <th>Білі</th>
+                <th>Чорні</th>
+                <th>Контроль</th>
+                <th>Дія</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="g in activeOnlineGames"
+                :key="g.id"
+                class="seek-row"
+                @click="joinOnlineGame(g.id)"
+              >
+                <td><strong>{{ g.white?.nick }}</strong> ({{ g.white?.elo }})</td>
+                <td><strong>{{ g.black?.nick }}</strong> ({{ g.black?.elo }})</td>
+                <td>{{ g.minutes }}+{{ g.increment }}</td>
+                <td>
+                  <span class="watch-badge">
+                    {{
+                      g.white?.nick?.toLowerCase() === myPlayerNick.toLowerCase() ||
+                      g.black?.nick?.toLowerCase() === myPlayerNick.toLowerCase()
+                        ? 'Повернутись у гру'
+                        : 'Дивитись'
+                    }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
       <!-- Права колонка кнопок -->
       <aside class="lobby-right-actions">
-        <button type="button" class="side-action-card primary" @click="isCreateModalOpen = true">
+        <button type="button" class="side-action-card primary" @click="openCreateSeekModal">
           <span class="sa-icon">⚔️</span>
           <span>Створити запит на гру</span>
         </button>
@@ -1068,13 +979,13 @@ const filteredFriendsList = computed(() => {
         </button>
 
         <div class="lobby-live-stats">
-          <div><strong>{{ 114 + combinedLobbySeeks.length }}</strong> гравців онлайн</div>
-          <div><strong>44</strong> партій сьогодні</div>
+          <div><strong>{{ liveSeeks.length }}</strong> відкритих запитів</div>
+          <div><strong>{{ activeOnlineGames.length }}</strong> активних партій</div>
         </div>
       </aside>
     </div>
 
-    <!-- ==================== РЕЖИМ 2: ОНЛАЙН-ПАРТІЯ (1-в-1 ЯК НА 2-МУ ВІДЕО CHESS.COM) ==================== -->
+    <!-- ==================== РЕЖИМ 2: ОНЛАЙН-ПАРТІЯ (CHESS.COM) ==================== -->
     <div v-else class="online-game-layout">
       <!-- Ліва частина: Шахівниця + профілі + таймери -->
       <div class="board-area">
@@ -1087,7 +998,7 @@ const filteredFriendsList = computed(() => {
           >
             <div class="p-avatar">
               <img v-if="topPlayer.avatar" :src="topPlayer.avatar" alt="Avatar" />
-              <span v-else>{{ topPlayer.nick.charAt(0).toUpperCase() }}</span>
+              <span v-else>{{ (topPlayer.nick || '?').charAt(0).toUpperCase() }}</span>
             </div>
             <div>
               <div class="p-name-line">
@@ -1127,7 +1038,7 @@ const filteredFriendsList = computed(() => {
               <div class="opp-pop-top">
                 <div class="opp-pop-ava">
                   <img v-if="topPlayer.avatar" :src="topPlayer.avatar" alt="Avatar" />
-                  <span v-else>{{ topPlayer.nick.charAt(0).toUpperCase() }}</span>
+                  <span v-else>{{ (topPlayer.nick || '?').charAt(0).toUpperCase() }}</span>
                 </div>
                 <div class="opp-pop-info">
                   <div class="opp-pop-nick" @click="$emit('open-profile', topPlayer.nick)">
@@ -1154,7 +1065,8 @@ const filteredFriendsList = computed(() => {
                   class="opp-btn-green"
                   @click="
                     showOpponentCard = false;
-                    triggerOpponentToast('Виклик на реванш підготовлено!')
+                    viewMode = 'lobby';
+                    openCreateSeekModal()
                   "
                 >
                   ⚔️ Виклик
@@ -1207,6 +1119,14 @@ const filteredFriendsList = computed(() => {
 
         <div v-if="opponentActionToast" class="opp-toast">
           {{ opponentActionToast }}
+        </div>
+
+        <div
+          v-if="gameMeta.drawOfferBy && gameMeta.drawOfferBy !== myPlayerNick && gameMeta.status === 'active'"
+          class="draw-offer-banner"
+        >
+          <span>Суперник <strong>{{ gameMeta.drawOfferBy }}</strong> пропонує нічию</span>
+          <button type="button" class="btn-accept-draw" @click="offerDraw">Прийняти ½</button>
         </div>
 
         <!-- ШАХІВНИЦЯ 8x8 З ФІГУРАМИ NEO -->
@@ -1353,7 +1273,7 @@ const filteredFriendsList = computed(() => {
           <!-- Стартовий VS-банер -->
           <div v-if="showVsBanner" class="vs-splash-overlay">
             <div class="vs-card top-c">
-              <div class="vs-ava">{{ topPlayer.nick.charAt(0).toUpperCase() }}</div>
+              <div class="vs-ava">{{ (topPlayer.nick || '?').charAt(0).toUpperCase() }}</div>
               <div>
                 <strong>{{ topPlayer.nick }}</strong>
                 <div class="vs-sub">{{ topPlayer.flag }} Elo {{ topPlayer.elo }}</div>
@@ -1361,7 +1281,7 @@ const filteredFriendsList = computed(() => {
             </div>
             <div class="vs-badge">VS</div>
             <div class="vs-card bot-c">
-              <div class="vs-ava green">{{ bottomPlayer.nick.charAt(0).toUpperCase() }}</div>
+              <div class="vs-ava green">{{ (bottomPlayer.nick || '?').charAt(0).toUpperCase() }}</div>
               <div>
                 <strong>{{ bottomPlayer.nick }}</strong>
                 <div class="vs-sub">{{ bottomPlayer.flag }} Elo {{ bottomPlayer.elo }}</div>
@@ -1401,36 +1321,22 @@ const filteredFriendsList = computed(() => {
                     type="button"
                     class="btn-new-pool"
                     @click="
-                      startInstantSimulatedMatch({
-                        opponentNick: 'Taras_Kyiv',
-                        opponentElo: 1340,
-                        opponentFlag: '🇺🇦',
-                        minutes: gameMeta.minutes,
-                        increment: gameMeta.increment,
-                        rated: gameMeta.rated,
-                        colorChoice: 'random'
-                      })
+                      viewMode = 'lobby';
+                      lobbyTab = 'lobby'
                     "
                   >
-                    Нова {{ gameMeta.minutes }} + {{ gameMeta.increment }}
+                    У Лобі
                   </button>
 
                   <button
                     type="button"
                     class="btn-rematch"
                     @click="
-                      startInstantSimulatedMatch({
-                        opponentNick: topPlayer.nick,
-                        opponentElo: topPlayer.elo,
-                        opponentFlag: topPlayer.flag,
-                        minutes: gameMeta.minutes,
-                        increment: gameMeta.increment,
-                        rated: gameMeta.rated,
-                        colorChoice: playerColor === 'w' ? 'b' : 'w'
-                      })
+                      viewMode = 'lobby';
+                      openCreateSeekModal()
                     "
                   >
-                    Реванш
+                    Новий запит
                   </button>
                 </div>
               </div>
@@ -1438,12 +1344,12 @@ const filteredFriendsList = computed(() => {
           </div>
         </div>
 
-        <!-- Нижній гравець (Ви) -->
+        <!-- Нижній гравець (Завжди ВИ) -->
         <div class="player-bar">
           <div class="player-identity-trigger">
             <div class="p-avatar user">
               <img v-if="bottomPlayer.avatar" :src="bottomPlayer.avatar" alt="Avatar" />
-              <span v-else>{{ bottomPlayer.nick.charAt(0).toUpperCase() }}</span>
+              <span v-else>{{ (bottomPlayer.nick || '?').charAt(0).toUpperCase() }}</span>
             </div>
             <div>
               <div class="p-name-line">
@@ -1518,7 +1424,6 @@ const filteredFriendsList = computed(() => {
           </button>
         </div>
 
-        <!-- Вкладка 1: Граємо (Дебют + Таблиця ходів) -->
         <div v-if="rightTab === 'game'" class="match-tab-content">
           <div class="opening-header-bar">
             <span>{{ openingTitle }}</span>
@@ -1536,7 +1441,6 @@ const filteredFriendsList = computed(() => {
           </div>
         </div>
 
-        <!-- Вкладка 2: Чат -->
         <div v-else-if="rightTab === 'chat'" class="match-tab-content chat-mode">
           <div class="chat-messages-box">
             <div v-for="msg in gameMeta.chat" :key="msg.id" class="chat-item">
@@ -1553,18 +1457,16 @@ const filteredFriendsList = computed(() => {
           </form>
         </div>
 
-        <!-- Вкладка 3: Інформація -->
         <div v-else class="match-tab-content info-mode">
           <div class="info-block">
             <div class="info-title">
               {{ getTimeCategoryIcon(gameMeta.minutes) }} {{ getTimeCategoryName(gameMeta.minutes) }} ({{ gameMeta.minutes }} + {{ gameMeta.increment }})
             </div>
             <div class="info-sub">Тип гри: {{ gameMeta.rated ? 'Рейтингова' : 'Дружня' }}</div>
-            <div class="info-sub">Перемога: +9, Нічия: 0, Поразка: -8</div>
+            <div class="info-sub">Ваш колір: {{ playerColor === 'w' ? 'Білі' : 'Чорні' }}</div>
           </div>
         </div>
 
-        <!-- Нижній футер панелі з кнопками Нічия / Здатися / Повернутися в лобі -->
         <div class="match-sidebar-footer">
           <div class="match-mini-summary">
             <strong>{{ gameMeta.white.nick }}</strong> ({{ gameMeta.white.elo }}) проти
@@ -1576,7 +1478,7 @@ const filteredFriendsList = computed(() => {
               type="button"
               class="ctrl-btn"
               title="Перевернути дошку"
-              @click="boardFlipped = !boardFlipped"
+              @click="manualFlipOffset = !manualFlipOffset"
             >
               <Icon icon="mdi:swap-vertical" />
             </button>
@@ -1815,6 +1717,15 @@ const filteredFriendsList = computed(() => {
   background: #211f1c;
 }
 
+.lobby-banner-notice {
+  background: rgba(129, 182, 76, 0.2);
+  border-bottom: 1px solid #81b64c;
+  color: #d9f99d;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .quick-pools-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1914,6 +1825,15 @@ const filteredFriendsList = computed(() => {
   margin-left: 8px;
 }
 
+.watch-badge {
+  background: #81b64c;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 5px;
+}
+
 .col-mode {
   display: flex;
   align-items: center;
@@ -1921,7 +1841,7 @@ const filteredFriendsList = computed(() => {
 }
 
 .lobby-empty-tab {
-  padding: 48px 20px;
+  padding: 64px 20px;
   text-align: center;
   color: #989795;
   display: flex;
@@ -2405,7 +2325,8 @@ const filteredFriendsList = computed(() => {
   color: #ffffff;
 }
 
-.opp-toast {
+.opp-toast,
+.draw-offer-banner {
   background: rgba(129, 182, 76, 0.22);
   border: 1px solid #81b64c;
   color: #d9f99d;
@@ -2413,6 +2334,19 @@ const filteredFriendsList = computed(() => {
   border-radius: 6px;
   font-size: 12.5px;
   font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.btn-accept-draw {
+  background: #81b64c;
+  color: #ffffff;
+  border: none;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 .chess-clock-box {
