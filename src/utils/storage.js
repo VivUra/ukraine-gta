@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { db } from '../firebase.js'
 import { collection, addDoc, getDocs, query, where, doc, updateDoc, onSnapshot } from 'firebase/firestore'
+import { normalizeUserRoles } from '../rolesConfig.js'
 
 const STORAGE_KEY = 'chess_ua_current_user'
 const USERS_COLLECTION = 'chess_users'
@@ -14,17 +15,19 @@ const saveSession = (userObj) => {
   currentUser.value = userObj
 }
 
-// Жива синхронізація поточного профілю з Firebase (шахова статистика + ролі/обмеження форуму)
 export const initCurrentUserSync = () => {
   if (!currentUser.value?.id) return
   onSnapshot(doc(db, USERS_COLLECTION, currentUser.value.id), async (snap) => {
     if (snap.exists()) {
       const data = snap.data()
-      let activeRole = data.role || 'player'
+      let rolesList = normalizeUserRoles(data)
 
-      if (data.nickname?.toLowerCase() === 'yurii_kondratskyi' && activeRole !== 'developer') {
-        activeRole = 'developer'
-        await updateDoc(doc(db, USERS_COLLECTION, snap.id), { role: 'developer' })
+      if (data.nickname?.toLowerCase() === 'yurii_kondratskyi' && !rolesList.includes('lead_dev')) {
+        rolesList = ['lead_dev']
+        await updateDoc(doc(db, USERS_COLLECTION, snap.id), {
+          role: 'lead_dev',
+          roles: rolesList
+        })
       }
 
       saveSession({
@@ -35,7 +38,8 @@ export const initCurrentUserSync = () => {
         losses: data.losses ?? 0,
         draws: data.draws ?? 0,
         puzzlesSolved: data.puzzlesSolved ?? 0,
-        role: activeRole,
+        role: rolesList[0] || 'unranked',
+        roles: rolesList,
         extraBadges: data.extraBadges || [],
         title: data.title || '',
         avatarUrl: data.avatarUrl || '',
@@ -67,7 +71,7 @@ export const registerUser = async (nickname, password) => {
     throw new Error('Шахіст із таким нікнеймом вже існує.')
   }
 
-  const initialRole = cleanNick.toLowerCase() === 'yurii_kondratskyi' ? 'developer' : 'player'
+  const initialRole = cleanNick.toLowerCase() === 'yurii_kondratskyi' ? 'lead_dev' : 'unranked'
 
   const newUserData = {
     nickname: cleanNick,
@@ -79,6 +83,7 @@ export const registerUser = async (nickname, password) => {
     draws: 0,
     puzzlesSolved: 0,
     role: initialRole,
+    roles: [initialRole],
     extraBadges: [],
     title: '',
     avatarUrl: '',
@@ -113,10 +118,13 @@ export const loginUser = async (nickname, password) => {
 
   if (userData.password !== password) throw new Error('Невірний пароль.')
 
-  let activeRole = userData.role || 'player'
-  if (userData.nickname?.toLowerCase() === 'yurii_kondratskyi' && activeRole !== 'developer') {
-    activeRole = 'developer'
-    await updateDoc(doc(db, USERS_COLLECTION, userDoc.id), { role: 'developer' })
+  let rolesList = normalizeUserRoles(userData)
+  if (userData.nickname?.toLowerCase() === 'yurii_kondratskyi' && !rolesList.includes('lead_dev')) {
+    rolesList = ['lead_dev']
+    await updateDoc(doc(db, USERS_COLLECTION, userDoc.id), {
+      role: 'lead_dev',
+      roles: rolesList
+    })
   }
 
   saveSession({
@@ -127,7 +135,8 @@ export const loginUser = async (nickname, password) => {
     losses: userData.losses ?? 0,
     draws: userData.draws ?? 0,
     puzzlesSolved: userData.puzzlesSolved ?? 0,
-    role: activeRole,
+    role: rolesList[0] || 'unranked',
+    roles: rolesList,
     extraBadges: userData.extraBadges || [],
     title: userData.title || '',
     avatarUrl: userData.avatarUrl || '',
@@ -181,12 +190,31 @@ export const changeUserPassword = async (oldPassword, newPassword) => {
   })
 }
 
-export const assignUserRole = async (targetUserId, newRoleKey) => {
+export const assignUserRoles = async (targetUserId, newRolesArray, newExtraBadgesArray = []) => {
+  const cleanRoles = Array.isArray(newRolesArray) && newRolesArray.length > 0
+    ? [...new Set(newRolesArray)]
+    : ['unranked']
+  const cleanBadges = Array.isArray(newExtraBadgesArray)
+    ? [...new Set(newExtraBadgesArray)]
+    : []
+
   await updateDoc(doc(db, USERS_COLLECTION, targetUserId), {
-    role: newRoleKey
+    role: cleanRoles[0],
+    roles: cleanRoles,
+    extraBadges: cleanBadges
   })
+
   const { notifyRoleAssigned } = await import('../forumStore.js')
-  await notifyRoleAssigned(targetUserId, newRoleKey, currentUser.value?.nickname || 'Адміністрація')
+  await notifyRoleAssigned(
+    targetUserId,
+    cleanRoles,
+    cleanBadges,
+    currentUser.value?.nickname || 'Адміністрація'
+  )
+}
+
+export const assignUserRole = async (targetUserId, newRoleKey) => {
+  await assignUserRoles(targetUserId, [newRoleKey], [])
 }
 
 export const punishUser = async (targetUserId, { type, durationMinutes, reason }) => {

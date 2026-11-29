@@ -1,65 +1,70 @@
-// Основна ієрархія ролей (1..11) — визначає права доступу та фірмові стилі зі style.css
 export const ROLES_HIERARCHY = [
-  { id: 'player', label: 'Шахіст', level: 1, cssClass: 'role-player' },
-  { id: 'moderator', label: 'Модератор', level: 2, cssClass: 'role-moderator' },
-  { id: 'sr_moderator', label: 'Старший модератор', level: 3, cssClass: 'role-sr-moderator' },
-  { id: 'jr_admin', label: 'Турнірний суддя', level: 4, cssClass: 'role-jr-admin' },
-  { id: 'admin', label: 'Адміністратор', level: 5, cssClass: 'role-admin' },
-  { id: 'sr_admin', label: 'Ст. Адміністратор', level: 6, cssClass: 'role-sr-admin' },
-  { id: 'curator', label: 'Куратор турнірів', level: 7, cssClass: 'role-ka' },
-  { id: 'zga', label: 'Заст. Головного Адміністратора', level: 8, cssClass: 'role-zga' },
-  { id: 'ga', label: 'Головний Адміністратор', level: 9, cssClass: 'role-ga' },
-  { id: 'dev', label: 'Розробник', level: 10, cssClass: 'role-dev' },
-  { id: 'developer', label: 'Головний Розробник', level: 11, cssClass: 'role-lead-dev' }
+  { id: 'unranked', level: 1, label: 'Без розряду', cssClass: 'role-unranked' },
+  { id: '1y', level: 2, label: '1ю розряд', cssClass: 'role-1y' },
+  { id: '3_rank', level: 3, label: 'III розряд', cssClass: 'role-3' },
+  { id: '2_rank', level: 4, label: 'II розряд', cssClass: 'role-2' },
+  { id: '1_rank', level: 5, label: 'I розряд', cssClass: 'role-1' },
+  { id: 'kms', level: 6, label: 'КМС', cssClass: 'role-kms' },
+  { id: 'ms', level: 7, label: 'МС', cssClass: 'role-ms' },
+  { id: 'mm', level: 8, label: 'ММ', cssClass: 'role-mm' },
+  { id: 'gm', level: 9, label: 'ГМ', cssClass: 'role-gm' },
+  { id: 'admin', level: 10, label: 'Адміністратор', cssClass: 'role-admin' },
+  { id: 'deputy_ga', level: 11, label: 'Заступник головного адміністратора', cssClass: 'role-deputy-ga' },
+  { id: 'ga', level: 12, label: 'Головний адміністратор', cssClass: 'role-ga' },
+  { id: 'dev', level: 13, label: 'Розробник', cssClass: 'role-dev' },
+  { id: 'lead_dev', level: 14, label: 'Головний розробник', cssClass: 'role-lead-dev' }
 ]
 
-const LEGACY_ROLE_ALIASES = {
-  senior_moderator: 'sr_moderator',
-  junior_admin: 'jr_admin',
-  senior_admin: 'sr_admin',
-  ka: 'curator',
-  deputy_ga: 'zga',
-  chief_admin: 'ga',
-  spec_admin: 'dev',
-  special_admin: 'dev',
-  lead_dev: 'developer',
-  head_dev: 'developer',
-  main_developer: 'developer',
-  owner: 'developer',
-  creator: 'developer',
-  'Головний розробник': 'developer',
-  'Головний Розробник': 'developer'
+export const EXTRA_BADGES = [
+  { id: 'blogger', label: 'Блогер', cssClass: 'badge-blogger' },
+  { id: 'donater', label: 'Донатер', cssClass: 'badge-donater' }
+]
+
+const LEGACY_MAP = {
+  player: 'unranked',
+  user: 'unranked',
+  moderator: 'admin',
+  developer: 'lead_dev',
+  owner: 'lead_dev'
 }
 
-// Незалежні статусні звання та відзнаки (відображаються як додаткові плашки у профілі)
-export const EXTRA_BADGE_ROLES = [
-  {
-    id: 'grandmaster',
-    label: '♔ Гросмейстер',
-    cssClass: 'ugta-badge-donater'
-  },
-  {
-    id: 'blogger',
-    label: 'Стрімер / Блогер',
-    cssClass: 'ugta-badge-blogger'
-  },
-  {
-    id: 'donater',
-    label: 'Меценат Chess.ua',
-    cssClass: 'ugta-badge-donater'
+export function normalizeUserRoles(userOrRole) {
+  if (!userOrRole) return ['unranked']
+  if (typeof userOrRole === 'string') {
+    return [LEGACY_MAP[userOrRole] || userOrRole]
   }
-]
+  const rawList =
+    Array.isArray(userOrRole.roles) && userOrRole.roles.length > 0
+      ? userOrRole.roles
+      : userOrRole.role
+        ? [userOrRole.role]
+        : ['unranked']
 
-export const getRoleInfo = (roleId) => {
-  if (!roleId) return ROLES_HIERARCHY[0]
-  const normalizedId = LEGACY_ROLE_ALIASES[roleId] || roleId
-  return ROLES_HIERARCHY.find((r) => r.id === normalizedId) || ROLES_HIERARCHY[0]
+  const mapped = rawList.map((r) => LEGACY_MAP[r] || r)
+  return [...new Set(mapped)]
 }
 
-export const getRoleLevel = (roleId) => {
-  return getRoleInfo(roleId).level
+export function getRoleInfo(roleId) {
+  const normalized = LEGACY_MAP[roleId] || roleId || 'unranked'
+  return ROLES_HIERARCHY.find((r) => r.id === normalized) || ROLES_HIERARCHY[0]
 }
 
-export const getExtraBadgeInfo = (badgeId) => {
-  return EXTRA_BADGE_ROLES.find((b) => b.id === badgeId) || null
+export function getUserRolesList(userOrRole) {
+  const ids = normalizeUserRoles(userOrRole)
+  return ids
+    .map((id) => getRoleInfo(id))
+    .sort((a, b) => b.level - a.level)
+}
+
+export function getRoleLevel(userOrRole) {
+  const roles = getUserRolesList(userOrRole)
+  return roles.length ? roles[0].level : 1
+}
+
+export function canAccessModeration(userOrRole) {
+  return getRoleLevel(userOrRole) >= 10
+}
+
+export function getExtraBadgeInfo(badgeId) {
+  return EXTRA_BADGES.find((b) => b.id === badgeId) || null
 }

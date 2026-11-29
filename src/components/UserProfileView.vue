@@ -34,9 +34,18 @@
             <div class="profile-nick-row">
               <h1 class="profile-nick">{{ targetUser.nickname }}</h1>
               <span class="ua-flag" title="Україна">🇺🇦</span>
-              <span class="chess-role-banner" :class="roleInfo.cssClass">
-                {{ roleInfo.label }}
+
+              <!-- УСІ ОСНОВНІ РОЛІ КОРИСТУВАЧА -->
+              <span
+                v-for="r in userRoles"
+                :key="r.id"
+                class="chess-role-banner"
+                :class="r.cssClass"
+              >
+                {{ r.label }}
               </span>
+
+              <!-- ДОДАТКОВІ БЕЙДЖІ (БЛОГЕР, ДОНАТЕР) -->
               <span
                 v-for="badge in extraBadges"
                 :key="badge.id"
@@ -250,7 +259,7 @@
             <span class="league-ico">💎</span>
             <div>
               <strong>Ліга Chess.ua</strong>
-              <div class="muted-xs">{{ roleInfo.label }}</div>
+              <div class="muted-xs">{{ userRoles.map((r) => r.label).join(', ') }}</div>
             </div>
           </div>
         </div>
@@ -613,7 +622,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { currentUser, updateUserProfile } from '../utils/storage.js'
-import { getRoleInfo, getRoleLevel, getExtraBadgeInfo } from '../rolesConfig.js'
+import { getUserRolesList, getRoleLevel, getExtraBadgeInfo } from '../rolesConfig.js'
 import { renderBbCodeHtml } from '../bbcodeParser.js'
 import RichTextEditor from './RichTextEditor.vue'
 import {
@@ -675,7 +684,8 @@ const targetUser = computed(() => {
     losses: 0,
     draws: 0,
     puzzlesSolved: 0,
-    role: 'player',
+    role: 'unranked',
+    roles: ['unranked'],
     extraBadges: [],
     title: '',
     realName: '',
@@ -714,12 +724,13 @@ const resolvedAvatar = computed(() => {
   return ''
 })
 
-const roleInfo = computed(() => getRoleInfo(targetUser.value.role))
+// Усі видані ролі користувача (відсортовані за рангом)
+const userRoles = computed(() => getUserRolesList(targetUser.value))
 const extraBadges = computed(() =>
   (targetUser.value.extraBadges || []).map((id) => getExtraBadgeInfo(id)).filter(Boolean)
 )
 
-const myLevel = computed(() => getRoleLevel(currentUser.value?.role))
+const myLevel = computed(() => getRoleLevel(currentUser.value))
 const isOwnProfile = computed(() => {
   if (!currentUser.value?.nickname || !targetUser.value.nickname) return false
   return currentUser.value.nickname.trim().toLowerCase() === targetUser.value.nickname.trim().toLowerCase()
@@ -876,7 +887,7 @@ const handlePublishWallPost = async () => {
     targetNickLower: targetUser.value.nickname.toLowerCase(),
     authorNickname: currentUser.value.nickname,
     authorAvatar: currentUser.value.avatarUrl || resolvedAvatar.value || '',
-    authorRole: currentUser.value.role || 'player',
+    authorRole: currentUser.value.role || 'unranked',
     content: wallPostText.value
   })
   wallPostText.value = ''
@@ -884,7 +895,7 @@ const handlePublishWallPost = async () => {
 
 const canDeleteWallPost = (post) => {
   if (!currentUser.value) return false
-  if (myLevel.value >= 2 || isOwnProfile.value) return true
+  if (myLevel.value >= 10 || isOwnProfile.value) return true
   return post.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
 }
 

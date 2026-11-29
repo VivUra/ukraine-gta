@@ -627,15 +627,26 @@ export const deleteReply = async (replyId) => {
   await deleteDoc(doc(db, 'replies', replyId))
 }
 
-export const notifyRoleAssigned = async (targetUserId, newRoleKey, actorNickname = 'Адміністрація') => {
+export const notifyRoleAssigned = async (
+  targetUserId,
+  newRolesArray,
+  newBadgesArray = [],
+  actorNickname = 'Адміністрація'
+) => {
   const targetUser = allUsersList.value.find((u) => u.id === targetUserId)
   if (!targetUser) return
-  const rInfo = getRoleInfo(newRoleKey)
+  const rolesLabels = (Array.isArray(newRolesArray) ? newRolesArray : [newRolesArray])
+    .map((id) => getRoleInfo(id).label)
+  const badgesLabels = (Array.isArray(newBadgesArray) ? newBadgesArray : [])
+    .map((id) => getExtraBadgeInfo(id)?.label)
+    .filter(Boolean)
+
+  const combined = [...rolesLabels, ...badgesLabels].join(', ')
   await sendNotification({
     targetNickLower: targetUser.nickname.toLowerCase(),
     actorNickname,
     type: 'role',
-    text: `Вам призначено нове звання: ${rInfo.label}`,
+    text: `Вам оновлено ролі та звання: ${combined}`,
     profileNick: targetUser.nickname
   })
 }

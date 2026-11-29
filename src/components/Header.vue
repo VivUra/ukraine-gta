@@ -1,9 +1,11 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { currentUser, logoutUser } from '../utils/storage.js'
+import { canAccessModeration } from '../rolesConfig.js'
 import { forumTopics, forumReplies, profilePosts } from '../forumStore.js'
 import AuthModal from './AuthModal.vue'
 import InboxAndAlerts from './InboxAndAlerts.vue'
+import ModerationModal from './ModerationModal.vue'
 
 defineProps({
   activePage: {
@@ -24,9 +26,12 @@ const emit = defineEmits([
 
 const hoveredMenu = ref(null)
 const showAuthModal = ref(false)
+const showModerationModal = ref(false)
 const authInitialTab = ref('login')
 const mobileSidebarOpen = ref(false)
 const searchQuery = ref('')
+
+const isAdminOrHigher = computed(() => canAccessModeration(currentUser.value))
 
 const sidebarAvatar = computed(() => {
   if (!currentUser.value) return ''
@@ -234,6 +239,17 @@ onUnmounted(() => {
           <span class="link-icon">🏛️</span>
           <span class="link-text">Форум</span>
         </button>
+
+        <!-- Кнопка «Модерація» для Адміністратора і вище -->
+        <button
+          v-if="isAdminOrHigher"
+          type="button"
+          class="sidebar-link moderation-direct-btn"
+          @click="handleItemClick(() => (showModerationModal = true))"
+        >
+          <span class="link-icon">🛡️</span>
+          <span class="link-text">Модерація</span>
+        </button>
       </nav>
     </div>
 
@@ -344,6 +360,11 @@ onUnmounted(() => {
       :initial-tab="authInitialTab"
       @close="showAuthModal = false"
     />
+    <ModerationModal
+      v-if="showModerationModal"
+      :is-open="showModerationModal"
+      @close="showModerationModal = false"
+    />
   </Teleport>
 </template>
 
@@ -427,6 +448,15 @@ onUnmounted(() => {
 .forum-direct-btn.active {
   border-left: 3px solid #81b64c;
   color: #81b64c;
+}
+
+.moderation-direct-btn {
+  color: #fbbf24;
+}
+
+.moderation-direct-btn:hover {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
 }
 
 .link-icon {
