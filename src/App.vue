@@ -15,6 +15,9 @@ import UserProfileView from './components/UserProfileView.vue'
 
 const resolveRouteFromUrl = () => {
   const path = window.location.pathname
+  if (path === '/play/bots' || path.startsWith('/play/bots')) {
+    return { page: 'bots', nick: '' }
+  }
   if (path.startsWith('/forum')) return { page: 'forum', nick: '' }
   if (path.startsWith('/member/')) {
     return { page: 'profile', nick: decodeURIComponent(path.replace('/member/', '')) }
@@ -37,7 +40,8 @@ const navigateTo = (page, nick = '') => {
       window.history.pushState({}, '', targetPath)
     }
   } else {
-    const targetPath = page === 'forum' ? '/forum' : '/'
+    const targetPath =
+      page === 'forum' ? '/forum' : page === 'bots' ? '/play/bots' : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -58,7 +62,7 @@ const scrollToSection = async (elementId) => {
 
 const handleSelectMode = (room) => {
   selectedMode.value = room
-  scrollToSection('play-bots-board')
+  scrollToSection('chess-arena')
 }
 
 const syncRouteWithHistory = () => {
@@ -83,25 +87,26 @@ onUnmounted(() => {
       @open-home="navigateTo('home')"
       @open-forum="navigateTo('forum')"
       @open-profile="(nick) => navigateTo('profile', nick)"
-      @start-game="scrollToSection('play-bots-board')"
+      @start-game="scrollToSection('chess-arena')"
+      @open-bots="navigateTo('bots')"
       @open-puzzles="scrollToSection('game-rooms')"
     />
 
     <div class="chess-content-area">
-      <!-- Головна сторінка -->
-      <main v-if="currentPage === 'home'" class="app-main">
-        <!-- Інтерактивна арена гри з ботами 1-в-1 як на Chess.com -->
-        <div id="play-bots-board">
-          <PlayBotsArena
-            @open-forum="navigateTo('forum')"
-            @open-profile="(nick) => navigateTo('profile', nick)"
-          />
-        </div>
+      <!-- Окрема чиста сторінка гри з ботами (/play/bots) -->
+      <main v-if="currentPage === 'bots'" class="app-main bots-clean-page">
+        <PlayBotsArena
+          @open-forum="navigateTo('forum')"
+          @open-profile="(nick) => navigateTo('profile', nick)"
+        />
+      </main>
 
+      <!-- Головна сторінка (без дошки ботів) -->
+      <main v-else-if="currentPage === 'home'" class="app-main">
         <div id="chess-arena">
           <HeroSection
             :selected-mode="selectedMode"
-            @start-game="scrollToSection('play-bots-board')"
+            @start-game="scrollToSection('game-rooms')"
             @open-forum="navigateTo('forum')"
           />
         </div>
@@ -111,7 +116,7 @@ onUnmounted(() => {
         </div>
 
         <div id="how-to-play">
-          <HowLoad @start-game="scrollToSection('play-bots-board')" />
+          <HowLoad @start-game="scrollToSection('game-rooms')" />
         </div>
 
         <div id="rules-and-specs">
@@ -131,7 +136,7 @@ onUnmounted(() => {
           @close="navigateTo('home')"
           @open-profile="(nick) => navigateTo('profile', nick)"
           @open-forum="navigateTo('forum')"
-          @start-game="scrollToSection('play-bots-board')"
+          @start-game="navigateTo('bots')"
           @open-puzzles="scrollToSection('game-rooms')"
         />
       </main>
@@ -142,9 +147,10 @@ onUnmounted(() => {
       </main>
 
       <Footer
+        v-if="currentPage !== 'bots'"
         @open-home="navigateTo('home')"
         @open-forum="navigateTo('forum')"
-        @start-game="scrollToSection('play-bots-board')"
+        @start-game="scrollToSection('game-rooms')"
       />
     </div>
   </div>
@@ -167,6 +173,14 @@ onUnmounted(() => {
 .app-main {
   flex: 1;
   width: 100%;
+}
+
+.bots-clean-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+  background-color: #262421;
 }
 
 .forum-main-wrap {

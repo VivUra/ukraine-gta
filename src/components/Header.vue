@@ -12,7 +12,14 @@ defineProps({
   }
 })
 
-const emit = defineEmits(['open-home', 'open-forum', 'open-profile', 'start-game', 'open-puzzles'])
+const emit = defineEmits([
+  'open-home',
+  'open-forum',
+  'open-profile',
+  'start-game',
+  'open-bots',
+  'open-puzzles'
+])
 
 const hoveredMenu = ref(null)
 const showAuthModal = ref(false)
@@ -41,7 +48,7 @@ const menuItems = [
     action: () => emit('start-game'),
     subItems: [
       { label: 'Грати Онлайн', icon: '⚡', action: () => emit('start-game') },
-      { label: 'Грати з ботами', icon: '🤖', action: () => emit('start-game') },
+      { label: 'Грати з ботами', icon: '🤖', action: () => emit('open-bots') },
       { label: 'Зіграти з тренером', icon: '🎓', action: () => emit('start-game') },
       { divider: true },
       { label: 'Статистика', icon: '📊', action: () => emit('open-forum') },
@@ -189,7 +196,10 @@ onUnmounted(() => {
             type="button"
             class="sidebar-link"
             :class="{
-              active: (item.isForumTrigger && activePage === 'forum') || hoveredMenu === item.id
+              active:
+                (item.isForumTrigger && activePage === 'forum') ||
+                (item.id === 'play' && activePage === 'bots') ||
+                hoveredMenu === item.id
             }"
             @click="handleItemClick(item.action)"
           >
