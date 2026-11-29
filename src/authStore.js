@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { db } from './firebase.js'
 import { collection, addDoc, getDocs, query, where, doc, updateDoc, onSnapshot } from 'firebase/firestore'
+export * from './utils/storage.js'
 
 const STORAGE_KEY = 'chess_ua_current_user'
 const USERS_COLLECTION = 'chess_users'
