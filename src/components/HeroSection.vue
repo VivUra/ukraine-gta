@@ -24,12 +24,12 @@
 
         <div class="hero__interactive">
           <div class="hero__buttons">
-            <button type="button" class="btn-play" @click="$emit('start-game')">
+            <button type="button" class="btn-play" @click="handlePlayNow">
               <span class="btn-play__icon">♞</span>
               <span>Грати зараз</span>
             </button>
 
-            <button type="button" class="btn-more" @click="$emit('open-puzzles')">
+            <button type="button" class="btn-more" @click="handleOpenPuzzles">
               <span class="btn-more__icon">
                 <Icon icon="mdi:puzzle" />
               </span>
@@ -49,8 +49,30 @@
 
 <script setup>
 import { Icon } from '@iconify/vue'
+import { currentUser } from '../utils/storage.js'
 
-defineEmits(['start-game', 'open-puzzles'])
+const emit = defineEmits(['start-game', 'open-puzzles', 'open-forum'])
+
+const handlePlayNow = () => {
+  if (!currentUser.value) {
+    window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
+    return
+  }
+
+  emit('start-game')
+  const target = document.getElementById('game-rooms')
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth' })
+  }
+}
+
+const handleOpenPuzzles = () => {
+  emit('open-puzzles')
+  const target = document.getElementById('game-rooms')
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth' })
+  }
+}
 </script>
 
 <style scoped>
