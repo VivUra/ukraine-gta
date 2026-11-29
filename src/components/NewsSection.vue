@@ -1,20 +1,32 @@
 <template>
   <section class="news-section">
     <div class="container">
-
       <div class="section-top">
         <h2 class="section-title">
-          Новини <span class="text-orange">проєкту</span>
+          Новини <span class="text-accent">Chess.ua</span>
         </h2>
+        <p class="section-subtitle">
+          Останні оновлення платформи, анонси турнірів та шахові події
+        </p>
       </div>
 
-      <Swiper :breakpoints="breakpoints" :slides-per-view="1" :space-between="20">
-        <SwiperSlide v-for="list in newsList">
-          <NewsCard :key="list.id" :image="list.image" :title="list.title" :description="list.description"
-            :date="list.date" :link="list.link" />
+      <Swiper
+        :breakpoints="breakpoints"
+        :slides-per-view="1.15"
+        :space-between="16"
+        class="chess-news-swiper"
+      >
+        <SwiperSlide v-for="item in newsList" :key="item.id">
+          <NewsCard
+            :image="item.image"
+            :title="item.title"
+            :description="item.description"
+            :date="item.date"
+            :link="item.link"
+            @open-news="$emit('open-news', item)"
+          />
         </SwiperSlide>
       </Swiper>
-
     </div>
   </section>
 </template>
@@ -22,92 +34,117 @@
 <script setup>
 import { ref } from 'vue'
 import NewsCard from './NewsCard.vue'
-import { Swiper, SwiperSlide } from "swiper/vue";
-import "swiper/css"
+import { Swiper, SwiperSlide } from 'swiper/vue'
+import 'swiper/css'
+
+defineEmits(['open-news'])
 
 const breakpoints = {
-  '450': {
+  480: {
     slidesPerView: 1.5,
-    spaceBetween: 20,
+    spaceBetween: 16
   },
-  '640': {
+  640: {
     slidesPerView: 2,
+    spaceBetween: 18
   },
-  '768': {
+  900: {
     slidesPerView: 3,
+    spaceBetween: 20
   },
-  '1024': {
+  1150: {
     slidesPerView: 4,
-  },
+    spaceBetween: 20
+  }
 }
 
-
-
-// Твій масив новин із робочими тестовими картинками
 const newsList = ref([
   {
     id: 1,
-    image: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=600&auto=format&fit=crop',
-    title: '4 РОКИ | UKRAINE GTA 4.0',
-    description: 'Попереду нова глава UKRAINE GTA. Ми підготували для вас те, що зробить ігровий світ ще більш живим, цікавим та захопливим. Дивіться прем’єру, дізнавайтеся про всі новинки та готуйтеся до нової ери 4.0',
-    date: '28.06.2026',
-    link: '/news/4-years'
+    image: 'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?q=80&w=600&auto=format&fit=crop',
+    title: 'Запуск рейтингової системи Elo на Chess.ua',
+    description: 'Змагайся в онлайн-партіях, накопичуй переможні очки та піднімайся у загальній таблиці українських шахістів.',
+    date: '29.11.2026',
+    link: '#'
   },
   {
     id: 2,
-    image: 'https://images.unsplash.com/photo-1553481187-be93c21490a9?q=80&w=600&auto=format&fit=crop',
-    title: 'Оновлення 3.9 | Свіжий подих',
-    description: 'Керування будинками, кланом та робота «викрадач авто» отримали новий вигляд і можливості! Оцінюй свіжий дизайн та заробляй більше. Скоріш заходь до гри, все це тебе вже чекає.',
-    date: '29.04.2026',
-    link: '/news/update-3-9'
+    image: 'https://images.unsplash.com/photo-1586165368502-1bad197a6461?q=80&w=600&auto=format&fit=crop',
+    title: 'Нові тактичні задачі: мат у 2 та 3 ходи',
+    description: 'Додано нову добірку комбінаційних позицій для тренування бачення дошки та розрахунку варіантів у мітельшпілі.',
+    date: '24.11.2026',
+    link: '#'
   },
   {
     id: 3,
-    image: 'https://images.unsplash.com/photo-1511512578047-dfb367046420?q=80&w=600&auto=format&fit=crop',
-    title: 'Оновлення 3.8 | Пасхальна долина',
-    description: 'Зустрічайте оновлення 3.8! Ми додали довгоочікувану систему аукціонів для запеклих торгів, запустили святковий Пасхальний івент та впровадили нову систему продажу спецтранспорту.',
-    date: '10.04.2026',
-    link: '/news/update-3-8'
+    image: 'https://images.unsplash.com/photo-1560174038-da43ac74f01b?q=80&w=600&auto=format&fit=crop',
+    title: 'Відкритий вікенд-турнір із бліцу 3+2',
+    description: 'Запрошуємо всіх зареєстрованих гравців взяти участь у суботньому бліц-турнірі. Реєстрація відкрита у розділі змагань.',
+    date: '18.11.2026',
+    link: '#'
   },
   {
     id: 4,
-    image: 'https://images.unsplash.com/photo-1538481199705-c710c4e965fc?q=80&w=600&auto=format&fit=crop',
-    title: 'Оновлення 3.7 | Весняний BattlePass',
-    description: 'Весняна мапа, на яку ми так чекали, вже у грі! Заходь, щоб почати проходження нового BattlePass, взяти участь у весняному івенті та переглянути оновлену систему відкриття кейсів.',
-    date: '06.03.2026',
-    link: '/news/battlepass-3-7'
-  },
+    image: 'https://images.unsplash.com/photo-1580541832626-2a7131ee809f?q=80&w=600&auto=format&fit=crop',
+    title: 'Оновлення форуму: розбір партій та дебютів',
+    description: 'Тепер ви можете публікувати власні партії на форумі, ділитися знахідками у Сицилійському захисті та обговорювати стратегії.',
+    date: '12.11.2026',
+    link: '#'
+  }
 ])
 </script>
 
 <style scoped>
 .news-section {
-  background-color: #0d0f12;
-  padding: 60px 0;
-  font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
+  background-color: #1a1917;
+  padding: 56px 0;
+  border-bottom: 1px solid #312e2b;
   overflow: hidden;
 }
 
 .container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 24px;
 }
 
 .section-top {
-  margin-bottom: 35px;
+  margin-bottom: 28px;
 }
 
 .section-title {
-  font-size: 38px;
+  font-size: 32px;
   font-weight: 900;
-  text-transform: uppercase;
   color: #ffffff;
-  margin: 0;
-  letter-spacing: 1px;
+  margin: 0 0 8px 0;
+  letter-spacing: -0.3px;
 }
 
-.text-orange {
-  color: #ff4e00;
+.text-accent {
+  color: #81b64c;
+}
+
+.section-subtitle {
+  margin: 0;
+  font-size: 14.5px;
+  color: #989795;
+}
+
+.chess-news-swiper {
+  padding-bottom: 6px;
+}
+
+@media (max-width: 768px) {
+  .news-section {
+    padding: 40px 0;
+  }
+
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 26px;
+  }
 }
 </style>

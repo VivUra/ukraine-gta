@@ -1,194 +1,180 @@
 <template>
-    <footer class="app-footer">
-      <div class="container-footer">
-        
-        <div class="footer-main-grid">
-          
-          <div class="footer-logo-block">
-            <img 
-              src="https://ukraine-gta.com.ua/images/footer-logo.png" 
-              alt="UKRAINE GTA Logo" 
-              class="footer-logo"
-            />
-          </div>
-  
-          <div class="footer-links-grid">
-            <div>
-              <h4 class="links-title">Навігація</h4>
-              <ul class="links-list">
-                <li><a href="#" class="footer-link">Соц. мережі</a></li>
-                <li><a href="#" class="footer-link">Ігровий форум</a></li>
-                <li><a href="#" class="footer-link">Ігровий магазин</a></li>
-                <li><a href="#" class="footer-link">Новини</a></li>
-                <li><a href="#" class="footer-link">Hata Online</a></li>
-              </ul>
-            </div>
-  
-            <div>
-              <h4 class="links-title">Інформація</h4>
-              <ul class="links-list">
-                <li><a href="#" class="footer-link">Угода користувача</a></li>
-                <li><a href="#" class="footer-link">Правила користування</a></li>
-                <li><a href="#" class="footer-link">Політика конфіденційності</a></li>
-              </ul>
-            </div>
-  
-            <div>
-              <h4 class="links-title">Контакти</h4>
-              <ul class="links-list">
-                <li><a href="#" class="footer-link">Співпраця / Партнерство</a></li>
-                <li><a href="#" class="footer-link">Технічна підтримка</a></li>
-                <li><a href="#" class="footer-link">Вакансії</a></li>
-                <li><a href="#" class="footer-link">Про нас</a></li>
-              </ul>
-            </div>
-          </div>
-  
-          <div class="footer-socials-block">
-            <div class="socials-grid">
-              <a href="#" class="social-button" target="_blank" rel="noopener noreferrer">
-                <img src="https://ukraine-gta.com.ua/images/svg/discord.svg" alt="Discord" class="social-icon" />
-                <span>Discord</span>
-              </a>
-              <a href="#" class="social-button" target="_blank" rel="noopener noreferrer">
-                <img src="https://ukraine-gta.com.ua/images/svg/instagram.svg" alt="Instagram" class="social-icon" />
-                <span>Instagram</span>
-              </a>
-              <a href="#" class="social-button" target="_blank" rel="noopener noreferrer">
-                <img src="https://ukraine-gta.com.ua/images/svg/youtube.svg" alt="YouTube" class="social-icon" />
-                <span>YouTube</span>
-              </a>
-              <a href="#" class="social-button" target="_blank" rel="noopener noreferrer">
-                <img src="https://ukraine-gta.com.ua/images/svg/tiktok.svg" alt="TikTok" class="social-icon" />
-                <span>TikTok</span>
-              </a>
-              <a href="#" class="social-button" target="_blank" rel="noopener noreferrer">
-                <img src="https://ukraine-gta.com.ua/images/svg/telegram.svg" alt="Telegram" class="social-icon" />
-                <span>Telegram</span>
-              </a>
-            </div>
-          </div>
-  
+  <footer class="app-footer">
+    <div class="container-footer">
+      <div class="footer-main-grid">
+        <div class="footer-logo-block">
+          <a href="#" class="footer-brand" @click.prevent="$emit('open-home')">
+            <span class="chess-emblem">♞</span>
+            <span class="brand-text">Chess<span class="accent">.ua</span></span>
+          </a>
         </div>
-  
-        <div class="footer-bottom-section">
-          
-          <div class="info-and-payments">
-            <p class="project-description">
-              Україна ГТА - це український ролеплей проєкт, створений українськими розробниками на платформі МТА. Гра, в якій є графіка та можливості GTA 5 RP. Це український РП проєкт, створений за мотивами кримінальної України.
-            </p>
-            
-            <div class="payment-methods">
-            <img src="https://ukraine-gta.com.ua/images/svg/liqpay.svg" alt="LiqPay" class="payment-logo" />
-            <img src="https://ukraine-gta.com.ua/images/svg/visa.svg" alt="Visa" class="payment-logo" />
-            <img src="https://ukraine-gta.com.ua/images/svg/mastercard.svg" alt="Mastercard" class="payment-logo" />
-            <img src="https://ukraine-gta.com.ua/images/svg/apple-pay.svg" alt="Apple Pay" class="payment-logo" />
-            <img src="https://ukraine-gta.com.ua/images/svg/google-pay.svg" alt="Google Pay" class="payment-logo" />
+
+        <div class="footer-links-grid">
+          <div>
+            <h4 class="links-title">Навігація</h4>
+            <ul class="links-list">
+              <li><a href="#" class="footer-link" @click.prevent="$emit('open-home')">Грати онлайн</a></li>
+              <li><a href="#" class="footer-link" @click.prevent="$emit('open-puzzles')">Шахові задачі</a></li>
+              <li><a href="#" class="footer-link" @click.prevent="$emit('open-leaderboard')">Таблиця лідерів</a></li>
+              <li><a href="#" class="footer-link" @click.prevent="$emit('open-home')">Гра проти бота</a></li>
+            </ul>
           </div>
+
+          <div>
+            <h4 class="links-title">Інформація</h4>
+            <ul class="links-list">
+              <li><a href="#" class="footer-link" @click.prevent>Правила чесної гри</a></li>
+              <li><a href="#" class="footer-link" @click.prevent>Система рейтингу Elo</a></li>
+              <li><a href="#" class="footer-link" @click.prevent>Політика конфіденційності</a></li>
+            </ul>
           </div>
-  
-          <div class="copyright-divider"></div>
-          
-          <p class="copyright-text">
-            Усі права захищені © 2022 - 2026 UKRAINE GTA
-          </p>
-  
+
+          <div>
+            <h4 class="links-title">Спільнота</h4>
+            <ul class="links-list">
+              <li><a href="#" class="footer-link" @click.prevent>Турніри вихідного дня</a></li>
+              <li><a href="#" class="footer-link" @click.prevent>Технічна підтримка</a></li>
+              <li><a href="#" class="footer-link" @click.prevent>Про платформу</a></li>
+            </ul>
+          </div>
         </div>
-  
+
+        <div class="footer-socials-block">
+          <div class="socials-grid">
+            <a href="#" class="social-button" @click.prevent>
+              <Icon icon="ic:baseline-discord" class="social-icon" />
+              <span>Discord</span>
+            </a>
+            <a href="#" class="social-button" @click.prevent>
+              <Icon icon="ic:baseline-telegram" class="social-icon" />
+              <span>Telegram</span>
+            </a>
+            <a href="#" class="social-button" @click.prevent>
+              <Icon icon="mdi:youtube" class="social-icon" />
+              <span>YouTube</span>
+            </a>
+            <a href="#" class="social-button" @click.prevent>
+              <Icon icon="mdi:instagram" class="social-icon" />
+              <span>Instagram</span>
+            </a>
+          </div>
+        </div>
       </div>
-    </footer>
-  </template>
-  
-  <script setup lang="ts">
-  // Компонент статичний, додаткова логіка не потрібна
-  </script>
-  
-  <style scoped>
-  .app-footer {
-    background-color: #0d0f12; /* Темний бекграунд з макета */
-    padding: 60px 0 30px 0;
-    font-family: 'Montserrat', system-ui, -apple-system, sans-serif;
-    border-top: 1px solid rgba(255, 255, 255, 0.03);
-  }
-  
-  .container-footer {
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 0 20px;
-  }
-  
-  /* Сітка верхньої частини */
+
+      <div class="footer-bottom-section">
+        <p class="project-description">
+          Chess.ua — українська онлайн-платформа для гри в шахи, тренування тактики на шахових задачах та відстеження власного рейтингу Elo.
+        </p>
+
+        <div class="copyright-divider"></div>
+
+        <p class="copyright-text">
+          Усі права захищені © 2026 Chess.ua
+        </p>
+      </div>
+    </div>
+  </footer>
+</template>
+
+<script setup>
+import { Icon } from '@iconify/vue'
+
+defineEmits(['open-home', 'open-puzzles', 'open-leaderboard'])
+</script>
+
+<style scoped>
+.app-footer {
+  background-color: #1a1917;
+  padding: 50px 0 28px 0;
+  border-top: 1px solid #312e2b;
+  color: #bababa;
+}
+
+.container-footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.footer-main-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 36px;
+  margin-bottom: 40px;
+}
+
+@media (min-width: 1024px) {
   .footer-main-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 40px;
-    margin-bottom: 50px;
+    grid-template-columns: 180px 1fr 270px;
+    gap: 48px;
   }
-  
-  @media (min-width: 1024px) {
-    .footer-main-grid {
-      grid-template-columns: 150px 1fr 280px; /* Лого, Посилання, Соцмережі */
-      gap: 50px;
-    }
-  }
-  
-  .footer-logo-block {
-    display: flex;
-    justify-content: flex-start;
-    align-items: flex-start;
-  }
-  
-  .footer-logo {
-    height: auto;
-    width: 110px;
-    opacity: 0.9;
-  }
-  
-  /* Сітка для колонок з посиланнями */
+}
+
+.footer-logo-block {
+  display: flex;
+  align-items: flex-start;
+}
+
+.footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.chess-emblem {
+  font-size: 32px;
+  color: #81b64c;
+  line-height: 1;
+}
+
+.brand-text {
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.brand-text .accent {
+  color: #81b64c;
+}
+
+.footer-links-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 28px;
+}
+
+@media (min-width: 640px) {
   .footer-links-grid {
-    display: grid;
-    grid-template-columns: repeat(1, minmax(0, 1fr));
-    gap: 30px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  
-  @media (min-width: 640px) {
-    .footer-links-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-  
-  .links-title {
-    color: #ffffff;
-    font-size: 15px;
-    font-weight: 700;
-    margin: 0 0 16px 0;
-    text-transform: none;
-  }
-  
-  .links-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  
-  .footer-link {
-    color: #585f6b; /* Приглушений сірий колір посилань */
-    font-size: 13.5px;
-    text-decoration: none;
-    transition: color 0.2s ease;
-  }
-  
-  .footer-link:hover {
-    color: #ffffff;
-  }
-  
-  /* Блок соціальних мереж */
-.footer-socials-block {
+}
+
+.links-title {
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 14px 0;
+}
+
+.links-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+
+.footer-link {
+  color: #989795;
+  font-size: 13.5px;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.footer-link:hover {
+  color: #81b64c;
 }
 
 .socials-grid {
@@ -197,115 +183,55 @@
   gap: 10px;
 }
 
-/* Остання кнопка займає всю ширину */
-.socials-grid :nth-child(5) {
-  grid-column: span 2;
-}
-
-/* Сама кнопка-компонент */
 .social-button {
   display: flex;
   align-items: center;
-  gap: 12px;
-  background-color: rgba(255, 255, 255, 0.03); /* Легкий напівпрозорий фон */
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  gap: 10px;
+  background-color: #262421;
+  border: 1px solid #3c3a37;
   border-radius: 8px;
-  padding: 12px 16px;
-  color: #8a8f99; /* Початковий колір тексту */
+  padding: 11px 14px;
+  color: #bababa;
   font-size: 13.5px;
   font-weight: 600;
   text-decoration: none;
-  transition: all 0.25s ease-in-out; /* Плавна анімація для всього */
+  transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
 }
 
-/* ЕФЕКТ ПРИ НАВЕДЕННІ: підсвічується весь компонент */
 .social-button:hover {
-  background-color: rgba(255, 255, 255, 0.08); /* Фон стає яскравішим */
-  border-color: rgba(255, 255, 255, 0.15);     /* Грані підсвічуються */
-  color: #ffffff;                             /* Текст стає чисто білим */
-  transform: translateY(-2px);                /* Кнопка ледь помітно піднімається вгору */
+  border-color: #81b64c;
+  color: #ffffff;
+  transform: translateY(-2px);
 }
 
-/* Стилі для іконки всередині */
 .social-icon {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-  transition: transform 0.25s ease-in-out;
+  font-size: 20px;
+  color: #81b64c;
 }
 
-/* При ховері на кнопку іконка просто м'яко збільшується, без білих спалахів чи інверсій */
-.social-button:hover .social-icon {
-  transform: scale(1.08);
-}
-  /* Нижня секція */
-  .footer-bottom-section {
-    display: flex;
-    flex-direction: column;
-  }
-  
-  .info-and-payments {
-    display: flex;
-    flex-direction: column;
-    gap: 25px;
-    margin-bottom: 25px;
-  }
-  
-  @media (min-width: 1024px) {
-    .info-and-payments {
-      flex-direction: row;
-      justify-content: space-between;
-      align-items: center;
-    }
-  }
-  
-  .project-description {
-    color: #383e48; /* Дуже приглушений текст опису */
-    font-size: 12px;
-    line-height: 1.6;
-    max-width: 750px;
-    margin: 0;
-  }
-  
-  .payment-methods {
+.footer-bottom-section {
   display: flex;
-  align-items: center;
-  gap: 12px; /* Відступ між логотипами */
-  flex-wrap: wrap;
+  flex-direction: column;
 }
 
-.payment-logo {
-  height: 26px; /* Оптимальна висота для платіжних плашок */
-  width: auto;
-  object-fit: contain;
-  user-select: none;
-  pointer-events: none; /* Щоб картинки не можна було випадково перетягнути мишкою */
+.project-description {
+  color: #7a7875;
+  font-size: 12.5px;
+  line-height: 1.6;
+  max-width: 760px;
+  margin: 0 0 22px 0;
 }
-  
-  .payment-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 32px;
-    min-width: 65px;
-    opacity: 0.4;
-    user-select: none;
-  }
-  
-  .copyright-divider {
-    height: 1px;
-    background-color: rgba(255, 255, 255, 0.03);
-    margin-bottom: 25px;
-  }
-  
-  .copyright-text {
-    color: #383e48;
-    font-size: 13px;
-    text-align: center;
-    margin: 0;
-  }
 
-  .app-footer {
-    background-color: #15151d;
-  }
-  </style>
+.copyright-divider {
+  height: 1px;
+  background-color: #312e2b;
+  margin-bottom: 20px;
+}
+
+.copyright-text {
+  color: #7a7875;
+  font-size: 13px;
+  text-align: center;
+  margin: 0;
+}
+</style>

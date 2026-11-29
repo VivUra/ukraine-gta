@@ -1,187 +1,244 @@
-<script setup lang="ts">
-import { Icon } from '@iconify/vue';
-import { Sheet, SheetContent, SheetTrigger } from './ui/sheet';
-import Dropdown from './Dropdown.vue';
+<script setup>
+import { Icon } from '@iconify/vue'
+import { Sheet, SheetContent, SheetTrigger } from './ui/sheet'
+import Dropdown from './Dropdown.vue'
+import { currentUser } from '../utils/storage.js'
+
+defineEmits(['open-home', 'open-puzzles', 'open-leaderboard', 'open-auth'])
 </script>
 
 <template>
-    <Sheet>
-        <SheetTrigger class="mobile-actions">
-            <Icon class="menu-bar" icon="lucide:menu" />
-        </SheetTrigger>
+  <Sheet>
+    <SheetTrigger class="mobile-actions">
+      <Icon class="menu-bar" icon="lucide:menu" />
+    </SheetTrigger>
 
-        <SheetContent side="left" class="header-sheet-content">
-            <nav class="header-nav">
-                <a href="https://ukraine-gta.com.ua/uk/" class="nav-link active">
-                    <span class="nav-icon">
-                        <Icon icon="majesticons:home" />
-                    </span>
-                    <span class="nav-text">Головна</span>
-                </a>
-                <a href="https://forum.ukraine-gta.com.ua/" class="nav-link">
-                    <span class="nav-icon">
-                        <Icon icon="mynaui:hash-square-solid" />
-                    </span>
-                    <span class="nav-text">Форум</span>
-                </a>
-                <a href="https://ukraine-gta.com.ua/uk/donate/" class="nav-link">
-                    <span class="nav-icon">
-                        <Icon icon="mage:bag-a-fill" />
-                    </span>
-                    <span class="nav-text">Ігровий магазин</span>
-                </a>
-                <a href="https://wiki.ukraine-gta.com.ua/" class="nav-link">
-                    <span class="nav-icon">
-                        <Icon icon="mdi:internet" />
-                    </span>
-                    <span class="nav-text">WIKI</span>
-                </a>
-            </nav>
+    <SheetContent side="left" class="header-sheet-content">
+      <div class="menu-logo">
+        <span class="chess-emblem">♞</span>
+        <span class="brand-text">Chess<span class="accent">.ua</span></span>
+      </div>
 
-            <Dropdown />
+      <nav class="header-nav">
+        <a href="#" class="nav-link active" @click.prevent="$emit('open-home')">
+          <span class="nav-icon">
+            <Icon icon="mdi:chess-king" />
+          </span>
+          <span class="nav-text">Грати</span>
+        </a>
 
-            <button class="btn-cabinet">
-                <span class="btn-icon">
-                    <Icon icon="carbon:user-avatar-filled" />
-                </span>
-                <a href="https://ukraine-gta.com.ua/uk/cabinet/login" class="btn-text">Кабінет</a>
-            </button>
+        <a href="#" class="nav-link" @click.prevent="$emit('open-puzzles')">
+          <span class="nav-icon">
+            <Icon icon="mdi:puzzle" />
+          </span>
+          <span class="nav-text">Задачі</span>
+        </a>
 
-        </SheetContent>
-    </Sheet>
+        <a href="#" class="nav-link" @click.prevent="$emit('open-leaderboard')">
+          <span class="nav-icon">
+            <Icon icon="mdi:trophy" />
+          </span>
+          <span class="nav-text">Рейтинг</span>
+        </a>
+      </nav>
+
+      <div class="sheet-divider"></div>
+
+      <Dropdown />
+
+      <button
+        v-if="currentUser"
+        type="button"
+        class="btn-profile"
+        @click="$emit('open-auth')"
+      >
+        <span class="user-nick">{{ currentUser.nickname }}</span>
+        <span class="user-elo">{{ currentUser.elo ?? 1200 }} Elo</span>
+      </button>
+
+      <button
+        v-else
+        type="button"
+        class="btn-cabinet"
+        @click="$emit('open-auth')"
+      >
+        <span class="btn-icon">
+          <Icon icon="carbon:user-avatar-filled" />
+        </span>
+        <span class="btn-text">Увійти</span>
+      </button>
+    </SheetContent>
+  </Sheet>
 </template>
 
 <style scoped>
-/* Кнопка тригера */
 .mobile-actions {
-    display: none;
+  display: none;
 }
 
 .menu-bar {
-    width: 30px;
-    height: 30px;
-    color: rgba(255, 255, 255, .2);
+  width: 28px;
+  height: 28px;
+  color: #bababa;
 }
 
 @media (max-width: 1199px) {
-    .mobile-actions {
-        display: block;
-        background: rgba(255, 255, 255, .2);
-        border: none;
-        padding: 8px;
-        border-radius: 6px;
-        cursor: pointer;
-    }
-}
-
-/* Стилі для контенту Sheet */
-:global(.header-sheet-content) {
-    top: 105px !important;
-    background-color: #111214 !important;
-    /* Темний фон як на фото */
-    color: #ffffff;
-    padding: 40px 24px;
+  .mobile-actions {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    position: relative;
-    height: 100%;
-    width: 100%;
-    max-width: 400px;
-    border-left: none !important;
-}
-
-/* Кнопка закриття */
-.close-menu-btn {
-    position: absolute;
-    top: 20px;
-    right: 20px;
-    background: transparent;
-    border: none;
-    color: #555;
-    font-size: 24px;
+    justify-content: center;
+    background: #2b2926;
+    border: 1px solid #3c3a37;
+    padding: 8px;
+    border-radius: 8px;
     cursor: pointer;
+    transition: border-color 0.2s ease;
+  }
+
+  .mobile-actions:hover {
+    border-color: #81b64c;
+  }
 }
 
-/* Логотип */
+:global(.header-sheet-content) {
+  top: 76px !important;
+  background-color: #21201d !important;
+  border-right: 1px solid #312e2b !important;
+  border-left: none !important;
+  color: #ffffff;
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  height: calc(100vh - 76px);
+  width: 100%;
+  max-width: 320px;
+}
+
 .menu-logo {
-    margin-top: 20px;
-    margin-bottom: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
-.menu-logo img {
-    height: auto;
-    max-width: 140px;
+.chess-emblem {
+  font-size: 30px;
+  color: #81b64c;
+  line-height: 1;
 }
 
-/* Навігація */
+.brand-text {
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.brand-text .accent {
+  color: #81b64c;
+}
+
 .header-nav {
-    width: 100%;
-    max-width: 260px;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
+  width: 100%;
+  max-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
 .nav-link {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    color: #7a7c85;
-    /* Сірий для неактивних */
-    text-decoration: none;
-    font-size: 18px;
-    font-weight: 500;
-    transition: color 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #bababa;
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 8px;
+  transition: color 0.2s ease, background-color 0.2s ease;
 }
 
 .nav-link:hover,
 .nav-link.active {
-    color: #ffffff;
-    /* Білий для активного/наведення */
+  color: #81b64c;
+  background-color: #2b2926;
 }
 
 .nav-icon {
-    font-size: 22px;
-    display: flex;
-    align-items: center;
-    opacity: 0.6;
+  font-size: 22px;
+  display: flex;
+  align-items: center;
 }
 
-.nav-link.active .nav-icon {
-    opacity: 1;
+.sheet-divider {
+  width: 100%;
+  max-width: 240px;
+  height: 1px;
+  background-color: #312e2b;
 }
 
 .btn-cabinet {
-    background: var(--gradient);
-    color: #ffffff;
-    border: none;
-    padding: 14px 36px;
-    border-radius: 8px;
-    font-family: var(--font-primary);
-    font-size: 15px;
-    font-weight: 900;
-    text-transform: uppercase;
-    letter-spacing: 0.7px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    box-shadow: 0 6px 20px rgba(236, 43, 29, 0.25);
+  width: 100%;
+  max-width: 240px;
+  justify-content: center;
+  background: #81b64c;
+  color: #ffffff;
+  border: none;
+  padding: 13px 24px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.1s ease;
 }
 
 .btn-cabinet:hover {
-    filter: brightness(1.1);
+  background: #95bb4a;
 }
 
 .btn-cabinet:active {
-    transform: scale(0.96);
+  transform: scale(0.97);
+}
+
+.btn-profile {
+  width: 100%;
+  max-width: 240px;
+  justify-content: space-between;
+  background: #2b2926;
+  border: 1px solid #3c3a37;
+  color: #ffffff;
+  padding: 11px 16px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  transition: border-color 0.2s ease;
+}
+
+.btn-profile:hover {
+  border-color: #81b64c;
+}
+
+.user-elo {
+  background: #1a1917;
+  color: #81b64c;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .btn-icon {
-    font-size: 20px;
-    display: flex;
-    align-items: center;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
 }
 </style>

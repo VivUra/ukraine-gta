@@ -1,71 +1,74 @@
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger class="lang-trigger">
-      <span class="flag"><Icon icon="twemoji:flag-ukraine"/></span>
-      <span class="lang-text text">Українська</span>
+      <span class="flag"><Icon :icon="currentLang.icon" /></span>
+      <span class="lang-text">{{ currentLang.label }}</span>
       <span class="arrow"><Icon icon="tabler:chevron-down" /></span>
     </DropdownMenuTrigger>
 
-    <DropdownMenuPortal style="z-index: 999;">
+    <DropdownMenuPortal>
       <DropdownMenuContent class="lang-dropdown-content" :side-offset="8" align="end">
-        
-        <DropdownMenuItem class="lang-item" @select="changeLanguage('uk')">
-          <span class="flag"><Icon icon="twemoji:flag-ukraine"/></span> Українська
+        <DropdownMenuItem
+          v-for="lang in languages"
+          :key="lang.code"
+          class="lang-item"
+          @select="changeLanguage(lang)"
+        >
+          <span class="flag"><Icon :icon="lang.icon" /></span>
+          <span>{{ lang.label }}</span>
         </DropdownMenuItem>
-        
-        <DropdownMenuItem class="lang-item" @select="changeLanguage('en')">
-          <span class="flag"><Icon icon="flagpack:gb-ukm"/></span> English
-        </DropdownMenuItem>
-        
-        <DropdownMenuItem class="lang-item" @select="changeLanguage('pl')">
-          <span class="flag"><Icon icon="twemoji:flag-poland"/></span> Polska
-        </DropdownMenuItem>
-
-        <DropdownMenuItem class="lang-item" @select="changeLanguage('es')">
-          <span class="flag"><Icon icon="twemoji:flag-spain"/></span> Español
-        </DropdownMenuItem>
-        
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
 </template>
 
 <script setup>
-import { Icon } from '@iconify/vue';
-import { 
-  DropdownMenuRoot, 
-  DropdownMenuTrigger, 
-  DropdownMenuPortal, 
-  DropdownMenuContent, 
-  DropdownMenuItem 
-} from 'reka-ui';
+import { ref } from 'vue'
+import { Icon } from '@iconify/vue'
+import {
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+  DropdownMenuPortal,
+  DropdownMenuContent,
+  DropdownMenuItem
+} from 'reka-ui'
 
-const changeLanguage = (langCode) => {
-  console.log('Зміна мови на:', langCode);
-};
+const emit = defineEmits(['change-language'])
+
+const languages = [
+  { code: 'uk', label: 'Українська', icon: 'twemoji:flag-ukraine' },
+  { code: 'en', label: 'English', icon: 'flagpack:gb-ukm' },
+  { code: 'pl', label: 'Polska', icon: 'twemoji:flag-poland' },
+  { code: 'es', label: 'Español', icon: 'twemoji:flag-spain' }
+]
+
+const currentLang = ref(languages[0])
+
+const changeLanguage = (lang) => {
+  currentLang.value = lang
+  emit('change-language', lang.code)
+}
 </script>
 
 <style scoped>
-/* Стилі для тригера (кнопки) */
 .lang-trigger {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 6px;
-  padding: 8px 14px;
-  color: var(--primary);
-  font-family: var(--font-primary);
+  background: #2b2926;
+  border: 1px solid #3c3a37;
+  border-radius: 8px;
+  padding: 9px 14px;
+  color: #ffffff;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .lang-trigger:hover {
-  border-color: rgba(255, 255, 255, 0.3);
-  background-color: rgba(255, 255, 255, 0.02);
+  border-color: #81b64c;
+  background-color: #312e2b;
 }
 
 .flag {
@@ -75,53 +78,51 @@ const changeLanguage = (langCode) => {
 }
 
 .arrow {
-  font-size: 12px;
-  color: #525866;
+  font-size: 13px;
+  color: #989795;
   display: flex;
   align-items: center;
 }
 
-/* Контент меню з ефектом матового скла (Backdrop Blur) */
 :global(.lang-dropdown-content) {
-  min-width: 180px;
-  background-color: rgba(15, 15, 22, 0.75); /* Синхронізовано з твоїм --main-bg */
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 175px;
+  background-color: #262421;
+  border: 1px solid #3c3a37;
   border-radius: 8px;
   padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
-  z-index: 1100;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  z-index: 1200;
 }
 
-/* Елемент списку мов */
-.lang-item {
+:global(.lang-item) {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  color: rgba(255, 255, 255, 0.65);
-  font-family: var(--font-primary);
+  gap: 10px;
+  padding: 9px 12px;
+  color: #bababa;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   border-radius: 6px;
   cursor: pointer;
   outline: none;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-/* Стан наведення через data-attribute від Reka UI */
-.lang-item[data-highlighted] {
-  background-color: rgba(255, 255, 255, 0.07);
-  color: var(--primary);
+:global(.lang-item[data-highlighted]) {
+  background-color: #312e2b;
+  color: #81b64c;
 }
 
 @media (max-width: 768px) {
+  .lang-text {
+    display: none;
+  }
+
   .lang-trigger {
-    padding: 8px;
+    padding: 9px 10px;
   }
 }
 </style>

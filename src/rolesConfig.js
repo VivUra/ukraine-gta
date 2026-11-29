@@ -1,14 +1,14 @@
-// Основна ієрархія посад (1..11) — визначає права доступу та фірмові стилі зі style.css
+// Основна ієрархія ролей (1..11) — визначає права доступу та фірмові стилі зі style.css
 export const ROLES_HIERARCHY = [
-  { id: 'player', label: 'Гравець', level: 1, cssClass: 'role-player' },
+  { id: 'player', label: 'Шахіст', level: 1, cssClass: 'role-player' },
   { id: 'moderator', label: 'Модератор', level: 2, cssClass: 'role-moderator' },
   { id: 'sr_moderator', label: 'Старший модератор', level: 3, cssClass: 'role-sr-moderator' },
-  { id: 'jr_admin', label: 'Мол. Адміністратор', level: 4, cssClass: 'role-jr-admin' },
+  { id: 'jr_admin', label: 'Турнірний суддя', level: 4, cssClass: 'role-jr-admin' },
   { id: 'admin', label: 'Адміністратор', level: 5, cssClass: 'role-admin' },
   { id: 'sr_admin', label: 'Ст. Адміністратор', level: 6, cssClass: 'role-sr-admin' },
-  { id: 'curator', label: 'КА — Куратор адміністрації', level: 7, cssClass: 'role-ka' },
-  { id: 'zga', label: 'ЗГА — Заст. Головного Адміністратора', level: 8, cssClass: 'role-zga' },
-  { id: 'ga', label: 'ГА — Головний Адміністратор', level: 9, cssClass: 'role-ga' },
+  { id: 'curator', label: 'Куратор турнірів', level: 7, cssClass: 'role-ka' },
+  { id: 'zga', label: 'Заст. Головного Адміністратора', level: 8, cssClass: 'role-zga' },
+  { id: 'ga', label: 'Головний Адміністратор', level: 9, cssClass: 'role-ga' },
   { id: 'dev', label: 'Розробник', level: 10, cssClass: 'role-dev' },
   { id: 'developer', label: 'Головний Розробник', level: 11, cssClass: 'role-lead-dev' }
 ]
@@ -31,16 +31,21 @@ const LEGACY_ROLE_ALIASES = {
   'Головний Розробник': 'developer'
 }
 
-// Незалежні статусні ролі (без привілеїв, відображаються як додаткові анімовані плашки)
+// Незалежні статусні звання та відзнаки (відображаються як додаткові плашки у профілі)
 export const EXTRA_BADGE_ROLES = [
   {
+    id: 'grandmaster',
+    label: '♔ Гросмейстер',
+    cssClass: 'ugta-badge-donater'
+  },
+  {
     id: 'blogger',
-    label: 'Блогер',
+    label: 'Стрімер / Блогер',
     cssClass: 'ugta-badge-blogger'
   },
   {
     id: 'donater',
-    label: 'Донатер',
+    label: 'Меценат Chess.ua',
     cssClass: 'ugta-badge-donater'
   }
 ]

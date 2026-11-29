@@ -1,8 +1,6 @@
 <template>
-  <div class="ugta-comms-bar" ref="wrapperRef">
-    <!-- ===================================================== -->
-    <!-- 1. ІКОНКА КОНВЕРТА (ОСОБИСТІ ПОВІДОМЛЕННЯ)            -->
-    <!-- ===================================================== -->
+  <div class="chess-comms-bar" ref="wrapperRef">
+    <!-- 1. ОСОБИСТІ ПОВІДОМЛЕННЯ -->
     <div class="comm-item">
       <button
         type="button"
@@ -61,9 +59,7 @@
       </div>
     </div>
 
-    <!-- ===================================================== -->
-    <!-- 2. ІКОНКА ДЗВІНОЧКА (СПОВІЩЕННЯ В РЕАЛЬНОМУ ЧАСІ)     -->
-    <!-- ===================================================== -->
+    <!-- 2. СПОВІЩЕННЯ -->
     <div class="comm-item">
       <button
         type="button"
@@ -87,7 +83,7 @@
             class="btn-mark-all"
             @click="markAllNotificationsRead(currentUser.nickname)"
           >
-            Позначити всі прочитаними
+            Позначити прочитаними
           </button>
         </div>
 
@@ -115,12 +111,9 @@
       </div>
     </div>
 
-    <!-- ===================================================== -->
-    <!-- МОДАЛЬНЕ ВІКНО ОСОБИСТИХ БЕСІД (1-НА-1 ТА ГРУПОВИХ)   -->
-    <!-- ===================================================== -->
+    <!-- МОДАЛЬНЕ ВІКНО ОСОБИСТИХ БЕСІД -->
     <div v-if="isInboxModalOpen" class="inbox-overlay" @click.self="isInboxModalOpen = false">
       <div class="inbox-modal">
-        <!-- Ліва колонка: список бесід -->
         <aside class="inbox-sidebar">
           <div class="inbox-sidebar-head">
             <h3>Особисті бесіди</h3>
@@ -153,29 +146,27 @@
           </div>
         </aside>
 
-        <!-- Права колонка: створення нової бесіди або активний діалог -->
         <div class="inbox-main">
           <button type="button" class="inbox-close-btn" @click="isInboxModalOpen = false">
             ✕
           </button>
 
-          <!-- ФОРМА СТВОРЕННЯ НОВОЇ БЕСІДИ -->
           <form v-if="isCreatingNew" @submit.prevent="handleCreateConversation" class="new-conv-form">
-            <h3>Нове особисте листування</h3>
+            <h3>Нове листування з шахістом</h3>
 
             <label>Отримувачі (нікнейм одного гравця або кількох через кому)</label>
             <input
               v-model="newConvForm.recipients"
               type="text"
-              placeholder="Наприклад: Жорж Дюпон, Admin_Name"
+              placeholder="Наприклад: Magnus_UA, Grandmaster_99"
               required
             />
 
-            <label>Заголовок бесіди</label>
+            <label>Тема бесіди</label>
             <input
               v-model="newConvForm.title"
               type="text"
-              placeholder="Наприклад: Обговорення обзвону / Апеляція"
+              placeholder="Наприклад: Виклик на товариську партію"
               required
             />
 
@@ -203,7 +194,6 @@
             </div>
           </form>
 
-          <!-- АКТИВНИЙ ДІАЛОГ -->
           <div v-else-if="activeConversation" class="active-conv-view">
             <div class="active-conv-header">
               <div>
@@ -220,7 +210,6 @@
                 </div>
               </div>
 
-              <!-- Додати ще одного учасника до бесіди -->
               <form @submit.prevent="handleAddParticipant" class="add-member-form">
                 <input
                   v-model="addMemberNick"
@@ -255,7 +244,7 @@
               <RichTextEditor
                 v-model="convReplyText"
                 :rows="3"
-                placeholder="Написати відповідь у бесіду..."
+                placeholder="Написати відповідь..."
               />
               <button type="submit" class="btn-send-conv">
                 <Icon icon="mdi:reply" /> Надіслати
@@ -264,7 +253,7 @@
           </div>
 
           <div v-else class="inbox-empty-placeholder">
-            Оберіть бесіду ліворуч або натисніть «+ Створити», щоб написати повідомлення.
+            Оберіть бесіду ліворуч або натисніть «+ Створити», щоб написати шахісту.
           </div>
         </div>
       </div>
@@ -275,7 +264,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { Icon } from '@iconify/vue'
-import { currentUser } from '../authStore.js'
+import { currentUser } from '../utils/storage.js'
 import { renderBbCodeHtml } from '../bbcodeParser.js'
 import RichTextEditor from './RichTextEditor.vue'
 import {
@@ -292,7 +281,7 @@ import {
 } from '../forumStore.js'
 
 const wrapperRef = ref(null)
-const openMenu = ref(null) // 'messages' | 'alerts' | null
+const openMenu = ref(null)
 
 const toggleMenu = (menuName) => {
   openMenu.value = openMenu.value === menuName ? null : menuName
@@ -310,7 +299,6 @@ onMounted(() => {
 })
 onUnmounted(() => document.removeEventListener('click', handleOutsideClick))
 
-// Сповіщення поточного гравця
 const myNotifications = computed(() => {
   const lower = currentUser.value?.nickname?.toLowerCase()
   if (!lower) return []
@@ -325,7 +313,7 @@ const getNotifIcon = (type) => {
   if (type === 'reply') return 'mdi:message-reply-text'
   if (type === 'reaction') return 'mdi:thumb-up'
   if (type === 'status') return 'mdi:check-decagram'
-  if (type === 'role') return 'mdi:shield-star'
+  if (type === 'role') return 'mdi:chess-king'
   if (type === 'wall') return 'mdi:account-edit'
   return 'mdi:bell-ring'
 }
@@ -333,7 +321,6 @@ const getNotifIcon = (type) => {
 const handleNotificationClick = async (notif) => {
   await markNotificationRead(notif.id)
   openMenu.value = null
-  // Передаємо подію навігації для відкриття теми або профілю
   window.dispatchEvent(
     new CustomEvent('ugta-navigate', {
       detail: {
@@ -344,7 +331,6 @@ const handleNotificationClick = async (notif) => {
   )
 }
 
-// Бесіди поточного гравця
 const myConversations = computed(() => {
   const lower = currentUser.value?.nickname?.toLowerCase()
   if (!lower) return []
@@ -362,7 +348,6 @@ const unreadConversationsCount = computed(
   () => myConversations.value.filter((c) => isConversationUnread(c)).length
 )
 
-// Модальне вікно листувань
 const isInboxModalOpen = ref(false)
 const isCreatingNew = ref(false)
 const activeConvId = ref(null)
@@ -460,10 +445,10 @@ const handleReplyInConversation = async () => {
 </script>
 
 <style scoped>
-.ugta-comms-bar {
+.chess-comms-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   position: relative;
 }
 
@@ -472,9 +457,9 @@ const handleReplyInConversation = async () => {
 }
 
 .comm-icon-btn {
-  background: #181a22;
-  border: 1px solid #2b3040;
-  color: #d1d5db;
+  background: #2b2926;
+  border: 1px solid #3c3a37;
+  color: #bababa;
   width: 38px;
   height: 38px;
   border-radius: 8px;
@@ -484,22 +469,22 @@ const handleReplyInConversation = async () => {
   font-size: 20px;
   cursor: pointer;
   position: relative;
-  transition: all 0.15s;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
 }
 
 .comm-icon-btn:hover,
 .comm-icon-btn.active {
-  border-color: #ff6b00;
-  color: #fff;
-  background: #222634;
+  border-color: #81b64c;
+  color: #ffffff;
+  background: #312e2b;
 }
 
 .comm-badge {
   position: absolute;
   top: -5px;
   right: -5px;
-  background: #ef4444;
-  color: #fff;
+  background: #e05252;
+  color: #ffffff;
   font-size: 10px;
   font-weight: 800;
   min-width: 18px;
@@ -509,18 +494,18 @@ const handleReplyInConversation = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #0f0f16;
+  border: 2px solid #21201d;
 }
 
 .comm-dropdown {
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  width: 360px;
+  width: 350px;
   max-width: 92vw;
-  background: #181a22;
-  border: 1px solid #2b3040;
-  border-top: 3px solid #ff6b00;
+  background: #262421;
+  border: 1px solid #3c3a37;
+  border-top: 3px solid #81b64c;
   border-radius: 8px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78);
   z-index: 2600;
@@ -533,8 +518,8 @@ const handleReplyInConversation = async () => {
   justify-content: space-between;
   align-items: center;
   padding: 12px 14px;
-  background: #12141b;
-  border-bottom: 1px solid #252936;
+  background: #1e1d1a;
+  border-bottom: 1px solid #312e2b;
   font-size: 14px;
   font-weight: 700;
 }
@@ -543,21 +528,21 @@ const handleReplyInConversation = async () => {
 .btn-mark-all {
   background: none;
   border: none;
-  color: #ff6b00;
+  color: #81b64c;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .comm-drop-list {
-  max-height: 330px;
+  max-height: 320px;
   overflow-y: auto;
 }
 
 .comm-empty {
   padding: 28px 16px;
   text-align: center;
-  color: #8a8d98;
+  color: #989795;
   font-size: 13px;
 }
 
@@ -565,26 +550,26 @@ const handleReplyInConversation = async () => {
   display: flex;
   gap: 11px;
   padding: 11px 14px;
-  border-bottom: 1px solid #222634;
+  border-bottom: 1px solid #312e2b;
   cursor: pointer;
   transition: background 0.15s;
 }
 
 .comm-row:hover {
-  background: #202432;
+  background: #2c2926;
 }
 
 .comm-row.unread {
-  background: rgba(255, 107, 0, 0.08);
-  border-left: 3px solid #ff6b00;
+  background: rgba(129, 182, 76, 0.1);
+  border-left: 3px solid #81b64c;
 }
 
 .comm-row-avatar {
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  background: #252a3a;
-  color: #ff6b00;
+  background: #1a1917;
+  color: #81b64c;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -592,10 +577,10 @@ const handleReplyInConversation = async () => {
   flex-shrink: 0;
 }
 
-.alert-type-icon.type-status { color: #10b981; }
+.alert-type-icon.type-status { color: #81b64c; }
 .alert-type-icon.type-role { color: #facc15; }
-.alert-type-icon.type-reply { color: #5ea5ff; }
-.alert-type-icon.type-reaction { color: #ff6b00; }
+.alert-type-icon.type-reply { color: #60a5fa; }
+.alert-type-icon.type-reaction { color: #81b64c; }
 
 .comm-row-body {
   flex: 1;
@@ -605,36 +590,36 @@ const handleReplyInConversation = async () => {
 .comm-row-title {
   font-size: 13px;
   font-weight: 700;
-  color: #fff;
+  color: #ffffff;
   margin-bottom: 2px;
 }
 
 .comm-row-preview,
 .comm-row-text {
   font-size: 12px;
-  color: #cbd5e1;
+  color: #bababa;
   line-height: 1.4;
 }
 
 .comm-row-meta {
   font-size: 11px;
-  color: #6c7284;
+  color: #989795;
   margin-top: 4px;
 }
 
 .comm-drop-footer {
   padding: 10px;
   text-align: center;
-  background: #12141b;
-  border-top: 1px solid #252936;
+  background: #1e1d1a;
+  border-top: 1px solid #312e2b;
 }
 
 .comm-drop-footer button {
   background: none;
   border: none;
-  color: #5ea5ff;
+  color: #81b64c;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -647,7 +632,7 @@ const handleReplyInConversation = async () => {
   align-items: center;
   justify-content: center;
   z-index: 3600;
-  padding: 14px;
+  padding: 12px;
 }
 
 .inbox-modal {
@@ -656,17 +641,17 @@ const handleReplyInConversation = async () => {
   max-width: 960px;
   height: 82vh;
   max-height: 680px;
-  background: #14161e;
-  border: 1px solid #282d3d;
+  background: #262421;
+  border: 1px solid #3c3a37;
   border-radius: 12px;
   overflow: hidden;
-  color: #fff;
+  color: #ffffff;
 }
 
 .inbox-sidebar {
-  width: 290px;
-  background: #101218;
-  border-right: 1px solid #232733;
+  width: 280px;
+  background: #1e1d1a;
+  border-right: 1px solid #3c3a37;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -674,7 +659,7 @@ const handleReplyInConversation = async () => {
 
 .inbox-sidebar-head {
   padding: 16px;
-  border-bottom: 1px solid #232733;
+  border-bottom: 1px solid #312e2b;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -686,14 +671,18 @@ const handleReplyInConversation = async () => {
 }
 
 .btn-start-chat {
-  background: linear-gradient(90deg, #ff3b30, #ff6b00);
-  color: #fff;
+  background: #81b64c;
+  color: #ffffff;
   border: none;
-  padding: 6px 11px;
+  padding: 6px 12px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.btn-start-chat:hover {
+  background: #95bb4a;
 }
 
 .inbox-conv-list {
@@ -703,21 +692,21 @@ const handleReplyInConversation = async () => {
 
 .inbox-conv-item {
   padding: 13px 15px;
-  border-bottom: 1px solid #1c202b;
+  border-bottom: 1px solid #312e2b;
   cursor: pointer;
 }
 
 .inbox-conv-item:hover {
-  background: #181b25;
+  background: #262421;
 }
 
 .inbox-conv-item.selected {
-  background: #1e2230;
-  border-left: 3px solid #ff6b00;
+  background: #2b2926;
+  border-left: 3px solid #81b64c;
 }
 
 .inbox-conv-item.unread .conv-item-title {
-  color: #ff6b00;
+  color: #81b64c;
 }
 
 .conv-item-title {
@@ -728,12 +717,12 @@ const handleReplyInConversation = async () => {
 
 .conv-item-users {
   font-size: 11px;
-  color: #9ca3af;
+  color: #bababa;
 }
 
 .conv-item-date {
   font-size: 10px;
-  color: #6c7284;
+  color: #989795;
   margin-top: 3px;
 }
 
@@ -749,9 +738,9 @@ const handleReplyInConversation = async () => {
   position: absolute;
   top: 12px;
   right: 14px;
-  background: #1e222e;
-  border: 1px solid #2f3548;
-  color: #fff;
+  background: #312e2b;
+  border: 1px solid #3c3a37;
+  color: #ffffff;
   width: 30px;
   height: 30px;
   border-radius: 6px;
@@ -773,16 +762,21 @@ const handleReplyInConversation = async () => {
 
 .new-conv-form label {
   font-size: 12px;
-  color: #9ca3af;
+  color: #bababa;
 }
 
 .new-conv-form input {
-  background: #0b0c10;
-  border: 1px solid #282d3d;
+  background: #1a1917;
+  border: 1px solid #3c3a37;
   border-radius: 6px;
   padding: 10px 12px;
-  color: #fff;
+  color: #ffffff;
   font-size: 14px;
+  outline: none;
+}
+
+.new-conv-form input:focus {
+  border-color: #81b64c;
 }
 
 .new-conv-actions {
@@ -793,8 +787,8 @@ const handleReplyInConversation = async () => {
 }
 
 .btn-cancel-conv {
-  background: #232733;
-  color: #fff;
+  background: #312e2b;
+  color: #ffffff;
   border: none;
   padding: 9px 16px;
   border-radius: 6px;
@@ -802,8 +796,8 @@ const handleReplyInConversation = async () => {
 }
 
 .btn-send-conv {
-  background: linear-gradient(90deg, #ff3b30, #ff6b00);
-  color: #fff;
+  background: #81b64c;
+  color: #ffffff;
   border: none;
   padding: 9px 18px;
   border-radius: 6px;
@@ -815,6 +809,10 @@ const handleReplyInConversation = async () => {
   align-self: flex-end;
 }
 
+.btn-send-conv:hover {
+  background: #95bb4a;
+}
+
 .active-conv-view {
   display: flex;
   flex-direction: column;
@@ -823,8 +821,8 @@ const handleReplyInConversation = async () => {
 
 .active-conv-header {
   padding: 14px 48px 14px 18px;
-  background: #101218;
-  border-bottom: 1px solid #232733;
+  background: #1e1d1a;
+  border-bottom: 1px solid #312e2b;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -839,11 +837,11 @@ const handleReplyInConversation = async () => {
 
 .participants-bar {
   font-size: 12px;
-  color: #8a8d98;
+  color: #989795;
 }
 
 .participant-chip {
-  color: #5ea5ff;
+  color: #81b64c;
 }
 
 .add-member-form {
@@ -852,9 +850,9 @@ const handleReplyInConversation = async () => {
 }
 
 .add-member-form input {
-  background: #181a22;
-  border: 1px solid #2e3446;
-  color: #fff;
+  background: #1a1917;
+  border: 1px solid #3c3a37;
+  color: #ffffff;
   padding: 5px 9px;
   border-radius: 5px;
   font-size: 12px;
@@ -862,9 +860,9 @@ const handleReplyInConversation = async () => {
 }
 
 .add-member-form button {
-  background: #252a3a;
-  border: 1px solid #383f54;
-  color: #fff;
+  background: #312e2b;
+  border: 1px solid #3c3a37;
+  color: #ffffff;
   padding: 0 10px;
   border-radius: 5px;
   font-weight: 700;
@@ -881,8 +879,8 @@ const handleReplyInConversation = async () => {
 }
 
 .conv-msg-card {
-  background: #181b25;
-  border: 1px solid #252a3a;
+  background: #1e1d1a;
+  border: 1px solid #3c3a37;
   border-radius: 8px;
   padding: 11px 14px;
   max-width: 85%;
@@ -890,8 +888,8 @@ const handleReplyInConversation = async () => {
 
 .conv-msg-card.my-msg {
   align-self: flex-end;
-  background: #1d2230;
-  border-color: #36415c;
+  background: #2b2926;
+  border-color: #81b64c;
 }
 
 .conv-msg-head {
@@ -903,11 +901,11 @@ const handleReplyInConversation = async () => {
 }
 
 .conv-msg-head strong {
-  color: #ff6b00;
+  color: #81b64c;
 }
 
 .conv-msg-head span {
-  color: #6c7284;
+  color: #989795;
   font-size: 11px;
 }
 
@@ -919,15 +917,15 @@ const handleReplyInConversation = async () => {
 
 .conv-reply-box {
   padding: 12px 16px;
-  background: #101218;
-  border-top: 1px solid #232733;
+  background: #1e1d1a;
+  border-top: 1px solid #312e2b;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .conv-error-msg {
-  color: #ff4d4d;
+  color: #e05252;
   font-size: 12px;
   margin: 0;
 }
@@ -941,22 +939,40 @@ const handleReplyInConversation = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #8a8d98;
+  color: #989795;
   font-size: 14px;
   padding: 24px;
   text-align: center;
 }
 
 @media (max-width: 768px) {
+  .comm-dropdown {
+    position: fixed;
+    top: 76px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+  }
+
   .inbox-modal {
     flex-direction: column;
-    height: 90vh;
+    height: 92vh;
   }
+
   .inbox-sidebar {
     width: 100%;
-    max-height: 170px;
+    max-height: 165px;
     border-right: none;
-    border-bottom: 1px solid #232733;
+    border-bottom: 1px solid #3c3a37;
+  }
+
+  .new-conv-form {
+    padding: 16px;
+  }
+
+  .conv-msg-card {
+    max-width: 94%;
   }
 }
 </style>

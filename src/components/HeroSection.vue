@@ -2,137 +2,90 @@
   <section class="hero">
     <div class="hero__bg"></div>
 
-    <div class="hero__characters-wrap">
-      <img src="https://ukraine-gta.com.ua/images/pages/main/main-img.webp?v=1" alt="Ukraine GTA Characters"
-        class="hero__characters-img">
-    </div>
-
     <div class="container hero__container">
       <div class="hero__content">
+        <div class="online-counter">
+          <span class="online-counter__badge">
+            <span class="pulse-dot"></span>
+            Онлайн
+          </span>
+          <span class="online-counter__text">Українська шахова спільнота</span>
+        </div>
 
         <div class="hero__title-wrapper">
           <h1 class="hero__title">
-            Онлайн гра <span class="text-gradient">про Україну!</span>
+            Грай у шахи <span class="text-gradient">онлайн на Chess.ua</span>
           </h1>
-      </div>
+        </div>
 
         <p class="hero__description">
-          <span class="text-white font-bold">UKRAINE GTA</span> — це реалістична онлайн гра про нашу країну, в якій
-          відтворена вся краса наших міст, справжніх авто, де ти зможеш попрацювати на реально крутих роботах.
-          Запрошуємо тебе відчути цю теплу атмосферу української гри та знайти серед українських гравців справжніх
-          друзів!
+          <span class="text-white font-bold">Chess.ua</span> — сучасна українська шахова платформа. Змагайся з гравцями та комп'ютерними ботами, розв'язуй тактичні задачі, підвищуй свій рейтинг Elo та обговорюй партії на форумі.
         </p>
 
         <div class="hero__interactive">
-
-          <div class="online-counter">
-            <span class="online-counter__badge">
-              <span class="pulse-dot"></span>
-              3209+
-            </span>
-            <span class="online-counter__text">Активних гравців</span>
-          </div>
-
           <div class="hero__buttons">
-            <button class="btn-play">
-              <span class="btn-play__icon">▶</span>
-              <a href="https://ukraine-gta.com.ua/uagta_online_signed.exe">Розпочати гру</a>
+            <button type="button" class="btn-play" @click="$emit('start-game')">
+              <span class="btn-play__icon">♞</span>
+              <span>Грати зараз</span>
             </button>
 
-            <button class="btn-more">
+            <button type="button" class="btn-more" @click="$emit('open-puzzles')">
               <span class="btn-more__icon">
-                <Icon icon="ion:document-text" />
+                <Icon icon="mdi:puzzle" />
               </span>
-              <a href="https://www.youtube.com/watch?v=rbs0JG64YSs&t=2s">Дізнатись більше</a>
+              <span>Шахові задачі</span>
             </button>
           </div>
 
           <div class="hero__subtext">
-            <span class="windows-icon">
-              <Icon icon="mdi:microsoft-windows" />
-            </span>
-            <span>Доступно тільки для Windows</span>
+            <Icon icon="mdi:web" class="web-icon" />
+            <span>Безкоштовно прямо у браузері • Без завантаження програм</span>
           </div>
-
         </div>
-
       </div>
     </div>
   </section>
 </template>
 
 <script setup>
-import { Icon } from '@iconify/vue';
+import { Icon } from '@iconify/vue'
+
+defineEmits(['start-game', 'open-puzzles'])
 </script>
 
 <style scoped>
-/* ГОЛОВНИЙ КОНТЕЙНЕР СЕКЦІЇ */
 .hero {
   position: relative;
   width: 100%;
-  background-color: #050508;
-  /* Глибокий темний колір бази */
+  background-color: #1a1917;
   display: flex;
-  align-items: flex-start;
-  /* Контент притискаємо ближче до верху */
-  padding-top: 80px;
-  padding-bottom: 80px;
+  align-items: center;
+  padding: 84px 20px;
   overflow: hidden;
+  border-bottom: 1px solid #312e2b;
 }
 
-/* ШАР 1: ЯСКРАВИЙ ДЕКОРАТИВНИЙ ФОН */
+/* Декоративний шаховий візерунок на фоні */
 .hero__bg {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-image: url('https://ukraine-gta.com.ua/images/pages/main/decor.webp');
-  background-size: cover;
-  background-position: center top;
-  background-repeat: no-repeat;
-  /* Створюємо радіальне затемнення до країв, щоб середина світилася */
-  mask-image: radial-gradient(circle at center 30%, black 20%, rgba(0, 0, 0, 0.2) 70%, transparent 100%);
-  -webkit-mask-image: radial-gradient(circle at center 30%, black 20%, rgba(0, 0, 0, 0.2) 70%, transparent 100%);
-  opacity: 0.45;
-  /* Регулюємо видимість фону, щоб було видно структуру, але читався текст */
+  inset: 0;
+  background-image:
+    linear-gradient(45deg, rgba(129, 182, 76, 0.04) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(129, 182, 76, 0.04) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(129, 182, 76, 0.04) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(129, 182, 76, 0.04) 75%);
+  background-size: 64px 64px;
+  background-position: 0 0, 0 32px, 32px -32px, -32px 0;
+  mask-image: radial-gradient(circle at center, black 25%, transparent 80%);
+  -webkit-mask-image: radial-gradient(circle at center, black 25%, transparent 80%);
   z-index: 1;
 }
 
-/* ШАР 2: ЦЕНТРАЛЬНА КАРТИНКА З ПЕРСОНАЖАМИ */
-.hero__characters-wrap {
-  position: absolute;
-  bottom: 0;
-  /* Рівно по нижньому краю хедера */
-  left: 50%;
-  transform: translate(-50%, 15%);
-  width: 100%;
-  max-width: 1100px;
-  /* Обмежуємо розтягування */
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-  /* Щоб картинка не заважала клікати на кнопки */
-  z-index: 2;
-
-  @media (max-width: 991px) {
-    transform: translate(-50%, -1%);
-    width: 110vw;
-  }
-}
-
-.hero__characters-img {
-  width: 100%;
-  height: auto;
-  object-fit: cover;
-  object-position: bottom center;
-}
-
-/* ШАР 3: СІТКА КОНТЕНТУ */
 .hero__container {
   position: relative;
-  z-index: 3;
-  /* Поверх фону та персонажів */
+  z-index: 2;
+  max-width: 1100px;
+  margin: 0 auto;
   width: 100%;
 }
 
@@ -144,253 +97,183 @@ import { Icon } from '@iconify/vue';
   margin: 0 auto;
 }
 
-/* ЗАГОЛОВОК (Синхронізовано шрифт та масштаб) */
-.hero__title {
-  font-family: var(--font-primary);
-  font-size: 72px;
-  /* Великий акцентний розмір */
-  font-weight: 900;
-  /* Твій GothamPro-Black */
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--primary);
-  margin-bottom: 24px;
-  line-height: 1.1;
-  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
-}
-
-.text-gradient {
-  background: var(--gradient);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  display: inline-block;
-}
-
-/* ОПИС */
-.hero__description {
-  font-family: var(--font-primary);
-  font-size: 15px;
-  font-weight: 400;
-  line-height: 1.6;
-  max-width: 760px;
-  color: rgba(255, 255, 255, 0.5);
-  /* Створюємо «вікно» простору для облич персонажів */
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
-}
-
-/* ІНТЕРАКТИВНИЙ БЛОК (Внизу персонажів) */
-.hero__interactive {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 28px;
-  margin-top: 345px;
-  /* Штовхає елементи вниз */
-}
-
-/* ЛІЧИЛЬНИК ОНЛАЙНУ */
 .online-counter {
   display: flex;
   align-items: center;
-  gap: 12px;
-  background-color: rgba(10, 10, 15, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 6px 18px 6px 6px;
-  border-radius: 30px;
-  backdrop-filter: blur(10px);
+  gap: 10px;
+  background-color: #262421;
+  border: 1px solid #3c3a37;
+  padding: 6px 16px 6px 6px;
+  border-radius: 999px;
+  margin-bottom: 24px;
 }
 
 .online-counter__badge {
-  background-color: var(--primary);
-  color: #0f0f16;
-  font-family: var(--font-primary);
-  font-size: 14px;
-  font-weight: 900;
-  padding: 6px 14px;
-  border-radius: 20px;
+  background-color: #312e2b;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 5px 12px;
+  border-radius: 999px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .pulse-dot {
   width: 8px;
   height: 8px;
-  background-color: #22c55e;
+  background-color: #81b64c;
   border-radius: 50%;
-  box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+  box-shadow: 0 0 0 0 rgba(129, 182, 76, 0.7);
   animation: pulse 1.6s infinite;
 }
 
 .online-counter__text {
-  font-family: var(--font-primary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 1px;
-  color: rgba(255, 255, 255, 0.9);
+  letter-spacing: 0.7px;
+  color: #bababa;
 }
 
-/* КНОПКИ */
+.hero__title-wrapper {
+  overflow: hidden;
+  display: inline-block;
+  margin-bottom: 20px;
+}
+
+.hero__title {
+  margin: 0;
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  color: #ffffff;
+  line-height: 1.12;
+  animation: slideUp 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+  transform: translateY(100%);
+  opacity: 0;
+}
+
+.text-gradient {
+  color: #81b64c;
+  display: inline-block;
+}
+
+.hero__description {
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.65;
+  max-width: 680px;
+  color: #bababa;
+  margin: 0 0 34px;
+}
+
+.text-white {
+  color: #ffffff;
+}
+
+.font-bold {
+  font-weight: 700;
+}
+
+.hero__interactive {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
 .hero__buttons {
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .btn-play {
-  background: var(--gradient);
+  background: #81b64c;
   color: #ffffff;
   border: none;
-  padding: 16px 40px;
-  border-radius: 6px;
-  font-family: var(--font-primary);
-  font-size: 15px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  padding: 16px 36px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 800;
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 10px;
-  transition: all 0.2s ease;
-  box-shadow: 0 4px 20px rgba(236, 43, 29, 0.3);
+  transition: background-color 0.2s ease, transform 0.15s ease;
+  box-shadow: 0 6px 20px rgba(129, 182, 76, 0.25);
 }
 
 .btn-play:hover {
-  filter: brightness(1.1);
-  transform: translateY(-1px);
+  background: #95bb4a;
+  transform: translateY(-2px);
 }
 
 .btn-play__icon {
-  font-size: 11px;
+  font-size: 20px;
+  line-height: 1;
 }
 
 .btn-more {
-  background-color: rgba(255, 255, 255, 0.03);
-  color: var(--primary);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 16px 40px;
-  border-radius: 6px;
-  font-family: var(--font-primary);
-  font-size: 15px;
+  background-color: #262421;
+  color: #ffffff;
+  border: 1px solid #3c3a37;
+  padding: 16px 32px;
+  border-radius: 10px;
+  font-size: 16px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 10px;
-  transition: all 0.2s ease;
-  backdrop-filter: blur(4px);
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
 }
 
 .btn-more:hover {
-  background-color: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.15);
+  background-color: #2f2c29;
+  border-color: #81b64c;
+  transform: translateY(-2px);
 }
 
 .btn-more__icon {
-  font-size: 18px;
+  font-size: 20px;
   display: flex;
   align-items: center;
-  color: rgba(255, 255, 255, 0.4);
+  color: #81b64c;
 }
 
-/* СУБТЕКСТ */
 .hero__subtext {
-  font-family: var(--font-primary);
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.3);
+  font-size: 13px;
+  color: #989795;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: -4px;
 }
 
-.windows-icon {
-  font-size: 14px;
-  display: flex;
-  align-items: center;
+.web-icon {
+  font-size: 16px;
+  color: #81b64c;
 }
 
-/* АНІМАЦІЯ КРАПКИ */
 @keyframes pulse {
   0% {
     transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+    box-shadow: 0 0 0 0 rgba(129, 182, 76, 0.7);
   }
-
   70% {
     transform: scale(1);
-    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+    box-shadow: 0 0 0 6px rgba(129, 182, 76, 0);
   }
-
   100% {
     transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+    box-shadow: 0 0 0 0 rgba(129, 182, 76, 0);
   }
 }
 
-/* АДАПТИВНІСТЬ ДЛЯ МЕНШИХ ЕКРАНІВ */
-@media (max-width: 1024px) {
-  .hero__title {
-    font-size: 52px;
-  }
-}
-
-@media (max-width: 767px) {
-  .hero {
-    padding-top: 40px;
-  }
-
-  .hero__title {
-    font-size: 38px;
-  }
-
-  .hero__description {
-    display: none;
-  }
-
-  .hero__buttons {
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .hero__characters-wrap {
-    top: 70px;
-  }
-
-  .hero__interactive {
-    margin-top: 30vw;
-  }
-
-  .btn-play,
-  .btn-more {
-    width: 100%;
-    justify-content: center;
-  }
-}
-
-/* Батьківський контейнер, який обрізає все, що виходить за його межі */
-.hero__title-wrapper {
-  overflow: hidden;
-  display: inline-block; /* Або block, залежно від вашої розмітки */
-}
-
-/* Стилі для самого заголовка */
-.hero__title {
-  margin: 0;
-  /* Запуск анімації: назва, тривалість, тип плавності, затримка (за бажанням), фіксація кінцевого стану */
-  animation: slideUp 1s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-  
-  /* Початковий стан (зміщений вниз) */
-  transform: translateY(100%); 
-  opacity: 0;
-}
-
-/* Ключові кадри анімації */
 @keyframes slideUp {
   0% {
     transform: translateY(100%);
@@ -402,9 +285,24 @@ import { Icon } from '@iconify/vue';
   }
 }
 
-/* Ваш градієнт для тексту */
-.text-gradient {
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+@media (max-width: 768px) {
+  .hero {
+    padding: 52px 16px;
+  }
+
+  .hero__title {
+    font-size: 36px;
+  }
+
+  .hero__buttons {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .btn-play,
+  .btn-more {
+    width: 100%;
+    justify-content: center;
+  }
 }
 </style>

@@ -15,6 +15,8 @@ import {
 } from 'firebase/firestore'
 import { getRoleInfo, getExtraBadgeInfo } from './rolesConfig.js'
 
+const USERS_COLLECTION = 'chess_users'
+
 export const REACTION_TYPES = [
   { id: 'like', emoji: '👍', label: 'Лайк' },
   { id: 'love', emoji: '❤️', label: 'Любов' },
@@ -40,7 +42,7 @@ export const initForumListeners = () => {
   if (listenersInitialized) return
   listenersInitialized = true
 
-  onSnapshot(collection(db, 'users'), (snapshot) => {
+  onSnapshot(collection(db, USERS_COLLECTION), (snapshot) => {
     const map = {}
     const list = []
     snapshot.docs.forEach((d) => {
@@ -129,7 +131,7 @@ export const sendNotification = async ({
 
   await addDoc(collection(db, 'notifications'), {
     targetNickLower: targetNickLower.toLowerCase(),
-    actorNickname: actorNickname || 'Система',
+    actorNickname: actorNickname || 'Система Chess.ua',
     actorAvatar,
     type,
     text,
@@ -217,7 +219,7 @@ export const togglePostReaction = async ({
     const authorUser = usersByNick.value[authorNick.toLowerCase()]
     if (authorUser?.id) {
       const nextCount = Math.max(0, (Number(authorUser.reactions) || 0) + delta)
-      await updateDoc(doc(db, 'users', authorUser.id), {
+      await updateDoc(doc(db, USERS_COLLECTION, authorUser.id), {
         reactions: nextCount
       })
     }
@@ -250,7 +252,7 @@ export const createConversation = async ({
 }) => {
   const cleanTitle = title.trim()
   if (!cleanTitle || !firstMessage.trim()) {
-    throw new Error('Заповніть заголовок бесіди та текст повідомлення.')
+    throw new Error('Заповніть тему бесіди та текст повідомлення.')
   }
 
   const lowerSet = new Set([creatorNickname.toLowerCase()])
@@ -262,7 +264,7 @@ export const createConversation = async ({
     const lower = clean.toLowerCase()
     const foundUser = usersByNick.value[lower]
     if (!foundUser) {
-      throw new Error(`Гравця «${clean}» не знайдено на форумі.`)
+      throw new Error(`Шахіста «${clean}» не знайдено на платформі.`)
     }
     if (!lowerSet.has(lower)) {
       lowerSet.add(lower)
@@ -360,16 +362,16 @@ export const markConversationRead = async (conversationId, userNickLower) => {
 
 export const addParticipantToConversation = async (conversationId, newNickname) => {
   const clean = newNickname.trim()
-  if (!clean) throw new Error('Введіть нікнейм гравця.')
+  if (!clean) throw new Error('Введіть нікнейм шахіста.')
   const foundUser = usersByNick.value[clean.toLowerCase()]
-  if (!foundUser) throw new Error(`Гравця «${clean}» не знайдено.`)
+  if (!foundUser) throw new Error(`Шахіста «${clean}» не знайдено.`)
 
   const conv = allConversations.value.find((c) => c.id === conversationId)
   if (!conv) return
 
   const lower = foundUser.nickname.toLowerCase()
   if ((conv.participantsLower || []).includes(lower)) {
-    throw new Error('Цей гравець вже є учасником бесіди.')
+    throw new Error('Цей шахіст вже є учасником бесіди.')
   }
 
   await updateDoc(doc(db, 'conversations', conversationId), {
@@ -426,7 +428,7 @@ export const deleteNode = async (nodeId) => {
 export const updateUserExtraBadges = async (userId, badgesArray, actorNickname = 'Адміністрація') => {
   if (!userId) return
   const cleanArr = Array.isArray(badgesArray) ? badgesArray : []
-  await updateDoc(doc(db, 'users', userId), {
+  await updateDoc(doc(db, USERS_COLLECTION, userId), {
     extraBadges: cleanArr
   })
 
@@ -438,7 +440,7 @@ export const updateUserExtraBadges = async (userId, badgesArray, actorNickname =
         targetNickLower: targetUser.nickname.toLowerCase(),
         actorNickname,
         type: 'role',
-        text: `Вам видано статусну роль «${lastBadge.label}»`,
+        text: `Вам видано почесне звання «${lastBadge.label}»`,
         profileNick: targetUser.nickname
       })
     }
@@ -447,7 +449,7 @@ export const updateUserExtraBadges = async (userId, badgesArray, actorNickname =
 
 export const updateUserBanner = async (userId, bannerUrl) => {
   if (!userId) return
-  await updateDoc(doc(db, 'users', userId), {
+  await updateDoc(doc(db, USERS_COLLECTION, userId), {
     bannerUrl: (bannerUrl || '').trim()
   })
 }
@@ -633,7 +635,7 @@ export const notifyRoleAssigned = async (targetUserId, newRoleKey, actorNickname
     targetNickLower: targetUser.nickname.toLowerCase(),
     actorNickname,
     type: 'role',
-    text: `Вам призначено нову посаду: ${rInfo.label}`,
+    text: `Вам призначено нове звання: ${rInfo.label}`,
     profileNick: targetUser.nickname
   })
 }

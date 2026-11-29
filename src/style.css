@@ -1,36 +1,30 @@
 @font-face {
-  font-family: Gotham Pro;
+  font-family: "Gotham Pro";
   src: url(assets/fonts/GothamPro-Black.woff) format("woff");
   font-weight: 900;
   font-display: swap;
 }
 
 @font-face {
-  font-family: Gotham Pro;
+  font-family: "Gotham Pro";
   src: url(assets/fonts/GothamPro.woff) format("woff");
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: Gotham Pro;
+  font-family: "Gotham Pro";
   src: url(assets/fonts/GothamPro-Medium.woff) format("woff");
   font-weight: 500;
   font-display: swap;
 }
 
 @font-face {
-  font-family: e-UkraineHead;
+  font-family: "e-UkraineHead";
   src: url(assets/fonts/e-UkraineHead-Bold.woff) format("woff");
   font-weight: 700;
   font-display: swap;
 }
-
-/* Xl - 1400 */
-/* LG - 1200 */
-/* MD - 992 */
-/* SM - 768 */
-/* XSM - 576 */
 
 * {
   padding: 0;
@@ -39,13 +33,17 @@
 }
 
 :root {
-  --primary: #fffbef;
-  --main-bg: #0f0f16;
-  --gradient: linear-gradient(90deg, #ec2b1d 0%, #f17d36 100%);
-  --font-primary: "Gotham Pro", sans-serif;
-  --font-e-ukraine-head: "e-UkraineHead", san-serif;
-  --container-width: 1312px;
-  --container-padding: 16px;
+  --primary: #ffffff;
+  --text-muted: #989795;
+  --main-bg: #1a1917;
+  --surface-bg: #262421;
+  --border-color: #3c3a37;
+  --accent-green: #81b64c;
+  --accent-green-hover: #95bb4a;
+  --font-primary: "Gotham Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-e-ukraine-head: "e-UkraineHead", sans-serif;
+  --container-width: 1200px;
+  --container-padding: 20px;
 }
 
 a {
@@ -71,104 +69,107 @@ html,
 body {
   scroll-behavior: smooth;
   background-color: var(--main-bg);
+  overflow-x: hidden;
 }
 
 body {
   color: var(--primary);
   font-family: var(--font-primary);
   font-size: 16px;
+  line-height: 1.5;
 }
 
 /* ========================================= */
-/* ФІРМОВІ ПЛАШКИ РОЛЕЙ ФОРУМУ UKRAINE GTA  */
+/* ПЛАШКИ РОЛЕЙ ТА ЗВАНЬ CHESS.UA            */
 /* ========================================= */
-.ugta-role-banner {
+.ugta-role-banner,
+.chess-role-banner {
   display: inline-block;
   width: 100%;
-  max-width: 155px;
+  max-width: 165px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius: 5px;
   font-size: 11px;
   font-weight: 800;
   text-align: center;
   letter-spacing: 0.3px;
   line-height: 1.2;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   user-select: none;
 }
 
-/* 1. Гравець (сірий) */
+/* 1. Шахіст */
 .role-player {
-  background: #3a3f4b;
-  color: #e2e8f0;
-  border: 1px solid #4b5262;
+  background: #312e2b;
+  color: #e5e7eb;
+  border: 1px solid #47433e;
 }
 
-/* 2. Модератор (світло-світло-блакитний) */
+/* 2. Модератор */
 .role-moderator {
   background: #bae6fd;
   color: #0c4a6e;
   border: 1px solid #7dd3fc;
 }
 
-/* 3. Старший модератор (світло-блакитний) */
+/* 3. Старший модератор */
 .role-sr-moderator {
   background: #38bdf8;
   color: #082f49;
   border: 1px solid #0284c7;
 }
 
-/* 4. Молодший адміністратор (блакитний) */
+/* 4. Турнірний суддя */
 .role-jr-admin {
   background: #0284c7;
   color: #ffffff;
   border: 1px solid #38bdf8;
 }
 
-/* 5. Адміністратор (синій) */
+/* 5. Адміністратор */
 .role-admin {
   background: #1d4ed8;
   color: #ffffff;
   border: 1px solid #3b82f6;
 }
 
-/* 6. Старший адміністратор (темно-синій) */
+/* 6. Старший адміністратор */
 .role-sr-admin {
   background: #172554;
   color: #dbeafe;
   border: 1px solid #1e40af;
 }
 
-/* 7. КА — Куратор адміністрації (жовтий) */
+/* 7. Куратор турнірів */
 .role-ka {
   background: #eab308;
   color: #1c1917;
   border: 1px solid #fde047;
 }
 
-/* 8. ЗГА — Заступник головного адміністратора (світло-зелений) */
+/* 8. Заст. Головного Адміністратора */
 .role-zga {
-  background: #4ade80;
-  color: #052e16;
-  border: 1px solid #86efac;
+  background: #81b64c;
+  color: #ffffff;
+  border: 1px solid #95bb4a;
 }
 
-/* 9. ГА — Головний адміністратор (зелений) */
+/* 9. Головний Адміністратор */
 .role-ga {
   background: #15803d;
   color: #ffffff;
   border: 1px solid #22c55e;
 }
 
-/* 10. Розробник (білий) */
+/* 10. Розробник */
 .role-dev {
   background: #ffffff;
-  color: #0f172a;
+  color: #1a1917;
   border: 1px solid #cbd5e1;
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
 }
 
-/* 11. Головний розробник (переливчастий градієнт + світіння + блік) */
+/* 11. Головний Розробник */
 .role-lead-dev {
   position: relative;
   overflow: hidden;
@@ -177,13 +178,12 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.65);
   background: linear-gradient(
     270deg,
-    #ff0055,
-    #ff6b00,
-    #facc15,
+    #81b64c,
     #10b981,
     #06b6d4,
     #8b5cf6,
-    #ff0055
+    #f59e0b,
+    #81b64c
   );
   background-size: 400% 400%;
   animation:
@@ -216,10 +216,10 @@ body {
 
 @keyframes leadDevGlow {
   from {
-    box-shadow: 0 0 8px rgba(255, 0, 85, 0.6), 0 0 16px rgba(139, 92, 246, 0.4);
+    box-shadow: 0 0 8px rgba(129, 182, 76, 0.6), 0 0 16px rgba(16, 185, 129, 0.4);
   }
   to {
-    box-shadow: 0 0 14px rgba(6, 182, 212, 0.9), 0 0 24px rgba(250, 204, 21, 0.6);
+    box-shadow: 0 0 14px rgba(6, 182, 212, 0.85), 0 0 24px rgba(129, 182, 76, 0.7);
   }
 }
 
@@ -228,7 +228,7 @@ body {
   100% { left: 160%; }
 }
 
-/* Базовий стиль для додаткових плашок */
+/* Додаткові статусні звання */
 .ugta-extra-badges-list {
   display: flex;
   flex-direction: column;
@@ -237,7 +237,8 @@ body {
   margin-top: 6px;
 }
 
-.ugta-extra-badge {
+.ugta-extra-badge,
+.chess-extra-badge {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -253,13 +254,12 @@ body {
   box-sizing: border-box;
 }
 
-/* РОЛЬ: БЛОГЕР (Червоний колір з анімацією та ефектами) */
 .ugta-badge-blogger {
   color: #ffffff;
   background: linear-gradient(110deg, #991b1b 0%, #ef4444 45%, #ff2a5f 55%, #991b1b 100%);
   background-size: 220% 100%;
   border: 1px solid #ff6b6b;
-  box-shadow: 0 0 12px rgba(239, 68, 68, 0.55), inset 0 0 8px rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.5), inset 0 0 8px rgba(255, 255, 255, 0.25);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
   animation: ugtaBloggerPulse 3s ease-in-out infinite;
 }
@@ -276,13 +276,12 @@ body {
   animation: ugtaBannerShine 2.8s infinite;
 }
 
-/* РОЛЬ: ДОНАТЕР (Золотий колір з анімацією та ефектами) */
 .ugta-badge-donater {
   color: #1f1300;
   background: linear-gradient(110deg, #b45309 0%, #f59e0b 30%, #fde047 50%, #f59e0b 70%, #b45309 100%);
   background-size: 220% 100%;
   border: 1px solid #fef08a;
-  box-shadow: 0 0 14px rgba(245, 158, 11, 0.65), inset 0 0 8px rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.6), inset 0 0 8px rgba(255, 255, 255, 0.45);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
   animation: ugtaGoldShimmer 3.2s linear infinite;
 }
@@ -302,28 +301,133 @@ body {
 @keyframes ugtaBloggerPulse {
   0%, 100% {
     background-position: 0% 50%;
-    box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.45);
   }
   50% {
     background-position: 100% 50%;
-    box-shadow: 0 0 18px rgba(255, 59, 48, 0.85);
+    box-shadow: 0 0 18px rgba(255, 59, 48, 0.8);
   }
 }
 
 @keyframes ugtaGoldShimmer {
-  0% {
-    background-position: 0% 50%;
-  }
-  100% {
-    background-position: 220% 50%;
-  }
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
 }
 
 @keyframes ugtaBannerShine {
-  0% {
-    left: -100%;
-  }
-  45%, 100% {
-    left: 160%;
-  }
+  0% { left: -100%; }
+  45%, 100% { left: 160%; }
+}
+
+/* ========================================= */
+/* СТИЛІ BB-КОДУ ТА ШАХОВИХ БЛОКІВ PGN/FEN   */
+/* ========================================= */
+.formatted-content .bb-code-block {
+  background: #1a1917;
+  border: 1px solid #3c3a37;
+  border-left: 3px solid #81b64c;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  overflow-x: auto;
+}
+
+.formatted-content .bb-code-lang {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #81b64c;
+  margin-bottom: 6px;
+}
+
+.formatted-content .bb-code-block pre {
+  margin: 0;
+  font-family: "Courier New", monospace;
+  font-size: 13px;
+  color: #e5e7eb;
+  white-space: pre-wrap;
+}
+
+.formatted-content .bb-icode {
+  background: #312e2b;
+  color: #81b64c;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 13px;
+}
+
+.formatted-content .bb-quote {
+  background: #1e1d1a;
+  border-left: 3px solid #81b64c;
+  padding: 10px 14px;
+  margin: 8px 0;
+  border-radius: 0 6px 6px 0;
+  color: #d1d5db;
+}
+
+.formatted-content .bb-quote-author {
+  font-size: 12px;
+  font-weight: 700;
+  color: #81b64c;
+  margin-bottom: 4px;
+}
+
+.formatted-content .bb-spoiler {
+  background: #1e1d1a;
+  border: 1px solid #3c3a37;
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 8px 0;
+}
+
+.formatted-content .bb-spoiler summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #81b64c;
+}
+
+.formatted-content .bb-spoiler-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #312e2b;
+}
+
+.formatted-content .bb-link {
+  color: #81b64c;
+  text-decoration: underline;
+}
+
+.formatted-content .bb-img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.formatted-content .bb-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+
+.formatted-content .bb-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.formatted-content .bb-table th,
+.formatted-content .bb-table td {
+  border: 1px solid #3c3a37;
+  padding: 7px 10px;
+  text-align: left;
+}
+
+.formatted-content .bb-table th {
+  background: #1e1d1a;
+  color: #81b64c;
+}
+
+.formatted-content .bb-hr {
+  border: none;
+  border-top: 1px solid #3c3a37;
+  margin: 12px 0;
 }

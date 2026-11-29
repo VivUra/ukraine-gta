@@ -2,19 +2,22 @@ import { ref } from 'vue'
 import { db } from './firebase.js'
 import { collection, addDoc, getDocs, query, where, doc, updateDoc, onSnapshot } from 'firebase/firestore'
 
+const STORAGE_KEY = 'chess_ua_current_user'
+const USERS_COLLECTION = 'chess_users'
+
 export const currentUser = ref(
-  JSON.parse(localStorage.getItem('ugta_current_user')) || null
+  JSON.parse(localStorage.getItem(STORAGE_KEY)) || null
 )
 
 const saveSession = (userObj) => {
-  localStorage.setItem('ugta_current_user', JSON.stringify(userObj))
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(userObj))
   currentUser.value = userObj
 }
 
-// Жива синхронізація поточного профілю з Firebase (миттєво оновлює роль, статуси, мут або бан)
+// Жива синхронізація поточного профілю з Firebase (миттєво оновлює Elo, роль, статуси, мут або бан)
 export const initCurrentUserSync = () => {
   if (!currentUser.value?.id) return
-  onSnapshot(doc(db, 'users', currentUser.value.id), async (snap) => {
+  onSnapshot(doc(db, USERS_COLLECTION, currentUser.value.id), async (snap) => {
     if (snap.exists()) {
       const data = snap.data()
       let activeRole = data.role || 'player'
@@ -22,12 +25,13 @@ export const initCurrentUserSync = () => {
       // Захист власника проєкту: автоматично повертає Головного Розробника (11/11)
       if (data.nickname?.toLowerCase() === 'yurii_kondratskyi' && activeRole !== 'developer') {
         activeRole = 'developer'
-        await updateDoc(doc(db, 'users', snap.id), { role: 'developer' })
+        await updateDoc(doc(db, USERS_COLLECTION, snap.id), { role: 'developer' })
       }
 
       saveSession({
         id: snap.id,
         nickname: data.nickname,
+        elo: data.elo ?? 1200,
         role: activeRole,
         extraBadges: data.extraBadges || [],
         title: data.title || '',
@@ -52,12 +56,12 @@ export const registerUser = async (nickname, password) => {
   if (cleanNick.length < 3) throw new Error('Нікнейм має містити щонайменше 3 символи.')
   if (password.length < 6) throw new Error('Пароль має містити щонайменше 6 символів.')
 
-  const usersRef = collection(db, 'users')
+  const usersRef = collection(db, USERS_COLLECTION)
   const q = query(usersRef, where('nicknameLower', '==', cleanNick.toLowerCase()))
   const snapshot = await getDocs(q)
 
   if (!snapshot.empty) {
-    throw new Error('Гравець із таким нікнеймом вже існує.')
+    throw new Error('Шахіст із таким нікнеймом вже існує.')
   }
 
   const initialRole = cleanNick.toLowerCase() === 'yurii_kondratskyi' ? 'developer' : 'player'
@@ -66,6 +70,7 @@ export const registerUser = async (nickname, password) => {
     nickname: cleanNick,
     nicknameLower: cleanNick.toLowerCase(),
     password: password,
+    elo: 1200,
     role: initialRole,
     extraBadges: [],
     title: '',
@@ -89,7 +94,7 @@ export const registerUser = async (nickname, password) => {
 
 export const loginUser = async (nickname, password) => {
   const cleanNick = nickname.trim()
-  const usersRef = collection(db, 'users')
+  const usersRef = collection(db, USERS_COLLECTION)
 
   const q = query(usersRef, where('nicknameLower', '==', cleanNick.toLowerCase()))
   const snapshot = await getDocs(q)
@@ -104,12 +109,13 @@ export const loginUser = async (nickname, password) => {
   let activeRole = userData.role || 'player'
   if (userData.nickname?.toLowerCase() === 'yurii_kondratskyi' && activeRole !== 'developer') {
     activeRole = 'developer'
-    await updateDoc(doc(db, 'users', userDoc.id), { role: 'developer' })
+    await updateDoc(doc(db, USERS_COLLECTION, userDoc.id), { role: 'developer' })
   }
 
   saveSession({
     id: userDoc.id,
     nickname: userData.nickname,
+    elo: userData.elo ?? 1200,
     role: activeRole,
     extraBadges: userData.extraBadges || [],
     title: userData.title || '',
@@ -129,7 +135,7 @@ export const loginUser = async (nickname, password) => {
 
 export const updateUserProfile = async (updates) => {
   if (!currentUser.value?.id) return
-  const userRef = doc(db, 'users', currentUser.value.id)
+  const userRef = doc(db, USERS_COLLECTION, currentUser.value.id)
   await updateDoc(userRef, updates)
 
   saveSession({
@@ -138,11 +144,19 @@ export const updateUserProfile = async (updates) => {
   })
 }
 
+// Зміна рейтингу Elo після партії чи розв'язаної задачі
+export const updateUserElo = async (delta) => {
+  if (!currentUser.value?.id) return
+  const currentElo = currentUser.value.elo ?? 1200
+  const nextElo = Math.max(100, currentElo + delta)
+  await updateUserProfile({ elo: nextElo })
+}
+
 export const changeUserPassword = async (oldPassword, newPassword) => {
   if (!currentUser.value?.id) return
   if (newPassword.length < 6) throw new Error('Новий пароль має бути не коротшим за 6 символів.')
 
-  const usersRef = collection(db, 'users')
+  const usersRef = collection(db, USERS_COLLECTION)
   const q = query(usersRef, where('nicknameLower', '==', currentUser.value.nickname.toLowerCase()))
   const snapshot = await getDocs(q)
 
@@ -153,34 +167,34 @@ export const changeUserPassword = async (oldPassword, newPassword) => {
     throw new Error('Поточний пароль введено невірно.')
   }
 
-  await updateDoc(doc(db, 'users', currentUser.value.id), {
+  await updateDoc(doc(db, USERS_COLLECTION, currentUser.value.id), {
     password: newPassword
   })
 }
 
 export const assignUserRole = async (targetUserId, newRoleKey) => {
-  await updateDoc(doc(db, 'users', targetUserId), {
+  await updateDoc(doc(db, USERS_COLLECTION, targetUserId), {
     role: newRoleKey
   })
   const { notifyRoleAssigned } = await import('./forumStore.js')
   await notifyRoleAssigned(targetUserId, newRoleKey, currentUser.value?.nickname || 'Адміністрація')
 }
 
-// Видача муту або блокування гравцю (durationMinutes = 0 означає назавжди)
+// Видача муту або блокування шахісту (durationMinutes = 0 означає назавжди)
 export const punishUser = async (targetUserId, { type, durationMinutes, reason }) => {
   const untilTimestamp = durationMinutes > 0
     ? Date.now() + durationMinutes * 60 * 1000
     : 4102444800000 // 2100 рік (перманентно)
 
   if (type === 'mute') {
-    await updateDoc(doc(db, 'users', targetUserId), {
+    await updateDoc(doc(db, USERS_COLLECTION, targetUserId), {
       muteUntil: untilTimestamp,
-      muteReason: reason.trim() || 'Порушення правил форуму'
+      muteReason: reason.trim() || 'Порушення правил Chess.ua'
     })
   } else if (type === 'ban') {
-    await updateDoc(doc(db, 'users', targetUserId), {
+    await updateDoc(doc(db, USERS_COLLECTION, targetUserId), {
       banUntil: untilTimestamp,
-      banReason: reason.trim() || 'Порушення правил форуму'
+      banReason: reason.trim() || 'Порушення правил Chess.ua'
     })
   }
 }
@@ -188,12 +202,12 @@ export const punishUser = async (targetUserId, { type, durationMinutes, reason }
 // Дострокове зняття муту або блокування
 export const unpunishUser = async (targetUserId, type) => {
   if (type === 'mute') {
-    await updateDoc(doc(db, 'users', targetUserId), {
+    await updateDoc(doc(db, USERS_COLLECTION, targetUserId), {
       muteUntil: 0,
       muteReason: ''
     })
   } else if (type === 'ban') {
-    await updateDoc(doc(db, 'users', targetUserId), {
+    await updateDoc(doc(db, USERS_COLLECTION, targetUserId), {
       banUntil: 0,
       banReason: ''
     })
@@ -201,6 +215,6 @@ export const unpunishUser = async (targetUserId, type) => {
 }
 
 export const logoutUser = () => {
-  localStorage.removeItem('ugta_current_user')
+  localStorage.removeItem(STORAGE_KEY)
   currentUser.value = null
 }
