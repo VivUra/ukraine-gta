@@ -24,7 +24,7 @@
       <div class="profile-hero-main">
         <div class="profile-hero-left">
           <div class="profile-avatar-box">
-            <img v-if="targetUser.avatarUrl" :src="targetUser.avatarUrl" :alt="targetUser.nickname" />
+            <img v-if="resolvedAvatar" :src="resolvedAvatar" :alt="targetUser.nickname" />
             <span v-else class="avatar-letter">
               {{ targetUser.nickname.charAt(0).toUpperCase() }}
             </span>
@@ -302,7 +302,11 @@
     <div v-else-if="activeTab === 'wall'" class="xf-wall-section">
       <div v-if="currentUser && !isCurrentUserMuted" class="wall-composer-card">
         <div class="wall-composer-avatar">
-          <img v-if="currentUser.avatarUrl" :src="currentUser.avatarUrl" alt="Avatar" />
+          <img
+            v-if="currentUser.avatarUrl || (isOwnProfile && resolvedAvatar)"
+            :src="currentUser.avatarUrl || resolvedAvatar"
+            alt="Avatar"
+          />
           <span v-else>{{ currentUser.nickname.charAt(0).toUpperCase() }}</span>
         </div>
 
@@ -459,7 +463,7 @@
         @click="handleOpenTopic(item.topicId)"
       >
         <div class="sr-avatar">
-          <img v-if="targetUser.avatarUrl" :src="targetUser.avatarUrl" alt="Avatar" />
+          <img v-if="resolvedAvatar" :src="resolvedAvatar" alt="Avatar" />
           <span v-else>{{ targetUser.nickname.charAt(0).toUpperCase() }}</span>
         </div>
 
@@ -685,6 +689,31 @@ const targetUser = computed(() => {
   }
 })
 
+// Автоматично підтягуємо аватарку зі старих дописів або стіни, якщо в профілі вона порожня
+const resolvedAvatar = computed(() => {
+  if (targetUser.value.avatarUrl) return targetUser.value.avatarUrl
+
+  const nickLower = targetUser.value.nickname?.toLowerCase()
+  if (!nickLower) return ''
+
+  const fromWall = profilePosts.value.find(
+    (p) => p.author?.toLowerCase() === nickLower && p.authorAvatar
+  )
+  if (fromWall) return fromWall.authorAvatar
+
+  const fromTopic = forumTopics.value.find(
+    (t) => t.author?.toLowerCase() === nickLower && t.authorAvatar
+  )
+  if (fromTopic) return fromTopic.authorAvatar
+
+  const fromReply = forumReplies.value.find(
+    (r) => r.author?.toLowerCase() === nickLower && r.authorAvatar
+  )
+  if (fromReply) return fromReply.authorAvatar
+
+  return ''
+})
+
 const roleInfo = computed(() => getRoleInfo(targetUser.value.role))
 const extraBadges = computed(() =>
   (targetUser.value.extraBadges || []).map((id) => getExtraBadgeInfo(id)).filter(Boolean)
@@ -787,7 +816,7 @@ const openEditModal = () => {
   editForm.realName = targetUser.value.realName || ''
   editForm.city = targetUser.value.city || ''
   editForm.title = targetUser.value.title || ''
-  editForm.avatarUrl = targetUser.value.avatarUrl || ''
+  editForm.avatarUrl = resolvedAvatar.value || ''
   editForm.about = targetUser.value.about || ''
   editForm.signature = targetUser.value.signature || ''
   isEditModalOpen.value = true
@@ -834,7 +863,7 @@ const handlePublishWallPost = async () => {
   await createProfilePost({
     targetNickLower: targetUser.value.nickname.toLowerCase(),
     authorNickname: currentUser.value.nickname,
-    authorAvatar: currentUser.value.avatarUrl || '',
+    authorAvatar: currentUser.value.avatarUrl || resolvedAvatar.value || '',
     authorRole: currentUser.value.role || 'player',
     content: wallPostText.value
   })
@@ -853,7 +882,7 @@ const handleSendComment = async (postId) => {
   if (!text || !text.trim() || !currentUser.value) return
   await addProfilePostComment(postId, {
     authorNickname: currentUser.value.nickname,
-    authorAvatar: currentUser.value.avatarUrl || '',
+    authorAvatar: currentUser.value.avatarUrl || resolvedAvatar.value || '',
     text
   })
   commentInputs[postId] = ''

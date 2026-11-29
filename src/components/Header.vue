@@ -1,6 +1,7 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { currentUser, logoutUser } from '../utils/storage.js'
+import { forumTopics, forumReplies, profilePosts } from '../forumStore.js'
 import AuthModal from './AuthModal.vue'
 import InboxAndAlerts from './InboxAndAlerts.vue'
 
@@ -18,6 +19,19 @@ const showAuthModal = ref(false)
 const authInitialTab = ref('login')
 const mobileSidebarOpen = ref(false)
 const searchQuery = ref('')
+
+const sidebarAvatar = computed(() => {
+  if (!currentUser.value) return ''
+  if (currentUser.value.avatarUrl) return currentUser.value.avatarUrl
+
+  const nickLower = currentUser.value.nickname?.toLowerCase()
+  const postWithAva =
+    profilePosts.value.find((p) => p.author?.toLowerCase() === nickLower && p.authorAvatar) ||
+    forumTopics.value.find((t) => t.author?.toLowerCase() === nickLower && t.authorAvatar) ||
+    forumReplies.value.find((r) => r.author?.toLowerCase() === nickLower && r.authorAvatar)
+
+  return postWithAva?.authorAvatar || ''
+})
 
 const menuItems = [
   {
@@ -232,7 +246,7 @@ onUnmounted(() => {
           @click="handleItemClick(() => emit('open-profile', currentUser.nickname))"
         >
           <div class="mini-avatar">
-            <img v-if="currentUser.avatarUrl" :src="currentUser.avatarUrl" alt="Avatar" />
+            <img v-if="sidebarAvatar" :src="sidebarAvatar" alt="Avatar" />
             <span v-else>{{ currentUser.nickname?.charAt(0).toUpperCase() }}</span>
           </div>
           <div class="mini-user-details">
