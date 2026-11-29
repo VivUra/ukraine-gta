@@ -11,7 +11,7 @@ defineProps({
   }
 })
 
-const emit = defineEmits(['open-home', 'open-forum', 'start-game', 'open-puzzles'])
+const emit = defineEmits(['open-home', 'open-forum', 'open-profile', 'start-game', 'open-puzzles'])
 
 const hoveredMenu = ref(null)
 const showAuthModal = ref(false)
@@ -152,7 +152,7 @@ onUnmounted(() => {
     </div>
   </div>
 
-  <!-- Лівий сайдбар у стилі Chess.com (усі пункти одразу без кнопки Більше/Менше) -->
+  <!-- Лівий сайдбар у стилі Chess.com -->
   <aside
     class="chess-sidebar"
     :class="{ 'mobile-open': mobileSidebarOpen }"
@@ -227,8 +227,9 @@ onUnmounted(() => {
       <template v-if="currentUser">
         <div
           class="sidebar-user-row"
-          title="Відкрити профіль на форумі"
-          @click="handleItemClick(() => emit('open-forum'))"
+          :class="{ 'active-user-row': activePage === 'profile' }"
+          title="Відкрити мій профіль"
+          @click="handleItemClick(() => emit('open-profile', currentUser.nickname))"
         >
           <div class="mini-avatar">
             <img v-if="currentUser.avatarUrl" :src="currentUser.avatarUrl" alt="Avatar" />
@@ -310,7 +311,7 @@ onUnmounted(() => {
     @click="mobileSidebarOpen = false"
   ></div>
 
-  <!-- Модальне вікно входу / реєстрації (рендериться поверх усього екрана через Teleport) -->
+  <!-- Модальне вікно входу / реєстрації -->
   <Teleport to="body">
     <AuthModal
       v-if="showAuthModal"
@@ -489,7 +490,8 @@ onUnmounted(() => {
   transition: background 0.15s;
 }
 
-.sidebar-user-row:hover {
+.sidebar-user-row:hover,
+.sidebar-user-row.active-user-row {
   background: #2c2926;
 }
 
