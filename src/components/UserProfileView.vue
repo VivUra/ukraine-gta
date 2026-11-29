@@ -1,131 +1,305 @@
 <template>
-  <div class="xf-profile-page">
-    <div class="profile-nav-bar">
+  <div class="unified-profile-page">
+    <!-- Кнопка повернення до форуму (показується, коли профіль відкрито з форуму) -->
+    <div v-if="showBackToForum" class="profile-nav-bar">
       <button type="button" class="btn-back-forum" @click="$emit('close')">
         <Icon icon="mdi:arrow-left" /> Назад до форуму
       </button>
     </div>
 
-    <!-- ШАПКА ПРОФІЛЮ З БАНЕРОМ -->
-    <div class="xf-profile-hero">
-      <div class="xf-profile-banner" :style="bannerStyle">
+    <!-- ШАПКА ПРОФІЛЮ (БАНЕР + СТИЛЬ CHESS.COM) -->
+    <div class="profile-hero-card">
+      <div class="profile-banner-strip" :style="bannerStyle">
         <div class="banner-gradient-mask"></div>
-
         <button
-          v-if="canEditBanner"
+          v-if="canEditProfile"
           type="button"
           class="btn-edit-banner"
           @click="isBannerModalOpen = true"
         >
-          <Icon icon="mdi:image-edit-outline" /> Редагувати банер профілю
+          <Icon icon="mdi:image-edit-outline" /> Банер
         </button>
       </div>
 
-      <div class="xf-profile-header-content">
-        <div class="xf-profile-avatar-large">
-          <img v-if="targetUser.avatarUrl" :src="targetUser.avatarUrl" alt="Avatar" />
-          <span v-else>{{ targetUser.nickname.charAt(0).toUpperCase() }}</span>
-        </div>
-
-        <div class="xf-profile-identity">
-          <div class="xf-profile-name-row">
-            <h1 class="xf-profile-nick">{{ targetUser.nickname }}</h1>
-          </div>
-
-          <div v-if="targetUser.title" class="xf-profile-custom-title">
-            {{ targetUser.title }}
-          </div>
-
-          <div class="xf-profile-roles-row">
-            <span class="chess-role-banner" :class="roleInfo.cssClass">
-              {{ roleInfo.label }}
-            </span>
-
-            <span
-              v-for="badge in extraBadges"
-              :key="badge.id"
-              class="chess-extra-badge inline-badge"
-              :class="badge.cssClass"
-            >
-              {{ badge.label }}
+      <div class="profile-hero-main">
+        <div class="profile-hero-left">
+          <div class="profile-avatar-box">
+            <img v-if="targetUser.avatarUrl" :src="targetUser.avatarUrl" :alt="targetUser.nickname" />
+            <span v-else class="avatar-letter">
+              {{ targetUser.nickname.charAt(0).toUpperCase() }}
             </span>
           </div>
 
-          <div class="xf-profile-meta-line">
-            <span>Реєстрація: <strong>{{ targetUser.createdAt || 'Нещодавно' }}</strong></span>
-            <span>•</span>
-            <span>Статус: <strong>Шахіст Chess.ua</strong></span>
-          </div>
-
-          <!-- СТАТИСТИКА ШАХІСТА -->
-          <div class="xf-profile-counters">
-            <div class="counter-block elo-counter">
-              <span class="counter-label">Рейтинг Elo</span>
-              <span class="counter-value elo-val">♔ {{ targetUser.elo || 1200 }}</span>
+          <div class="profile-identity">
+            <div class="profile-nick-row">
+              <h1 class="profile-nick">{{ targetUser.nickname }}</h1>
+              <span class="ua-flag" title="Україна">🇺🇦</span>
+              <span class="chess-role-banner" :class="roleInfo.cssClass">
+                {{ roleInfo.label }}
+              </span>
+              <span
+                v-for="badge in extraBadges"
+                :key="badge.id"
+                class="chess-extra-badge inline-badge"
+                :class="badge.cssClass"
+              >
+                {{ badge.label }}
+              </span>
             </div>
 
-            <button
-              type="button"
-              class="counter-block clickable-counter"
-              title="Натисніть, щоб переглянути всі дописи шахіста"
-              @click="activeTab = 'posts'"
-            >
-              <span class="counter-label">Дописи</span>
-              <span class="counter-value">{{ allUserPosts.length }}</span>
-            </button>
-
-            <div class="counter-block">
-              <span class="counter-label">Реакції</span>
-              <span class="counter-value">{{ targetUser.reactions || 0 }}</span>
+            <div class="profile-sub-row">
+              <span v-if="targetUser.realName" class="real-name">{{ targetUser.realName }}</span>
+              <span class="location-tag">
+                <Icon icon="mdi:map-marker" /> {{ targetUser.city || 'Україна' }}
+              </span>
             </div>
 
-            <div class="counter-block">
-              <span class="counter-label">Бали</span>
-              <span class="counter-value">{{ targetUser.points || 10 }}</span>
+            <div class="profile-rank-row">
+              <span>{{ targetUser.title || 'Шахіст Chess.ua' }}</span>
+              <button
+                v-if="canEditProfile"
+                type="button"
+                class="inline-edit-ico"
+                title="Редагувати профіль"
+                @click="openEditModal"
+              >
+                <Icon icon="mdi:pencil-outline" />
+              </button>
+            </div>
+
+            <div class="profile-meta-stats">
+              <span>Приєднався {{ targetUser.createdAt?.split(',')[0] || '2026 р.' }}</span>
+              <span><strong>{{ communityFriends.length }}</strong> друзів</span>
+              <span><strong>{{ allUserPosts.length }}</strong> дописів</span>
+              <span><strong>{{ targetUser.points || 10 }}</strong> балів</span>
+              <span class="online-status">
+                <span class="dot-online"></span> Зараз онлайн
+              </span>
             </div>
           </div>
         </div>
+
+        <div class="profile-hero-right">
+          <button
+            v-if="canEditProfile"
+            type="button"
+            class="btn-edit-profile"
+            @click="openEditModal"
+          >
+            <Icon icon="mdi:pencil" /> Редагувати профіль
+          </button>
+
+          <button
+            v-else
+            type="button"
+            class="btn-play-green-sm"
+            @click="$emit('start-game')"
+          >
+            ♞ Кинути виклик
+          </button>
+        </div>
       </div>
 
-      <!-- ВКЛАДКИ ПРОФІЛЮ -->
-      <div class="xf-profile-tabs">
+      <!-- ВКЛАДКИ ПРОФІЛЮ (ІГРОВІ + ФОРУМНІ) -->
+      <nav class="profile-tabs-bar">
         <button
+          v-for="tab in tabs"
+          :key="tab.id"
           type="button"
-          class="p-tab"
-          :class="{ active: activeTab === 'wall' }"
-          @click="activeTab = 'wall'"
+          class="profile-tab-btn"
+          :class="{ active: activeTab === tab.id }"
+          @click="activeTab = tab.id"
         >
-          Записи профілю
+          {{ tab.label }}
         </button>
-        <button
-          type="button"
-          class="p-tab"
-          :class="{ active: activeTab === 'activity' }"
-          @click="activeTab = 'activity'"
-        >
-          Остання активність
-        </button>
-        <button
-          type="button"
-          class="p-tab"
-          :class="{ active: activeTab === 'posts' }"
-          @click="activeTab = 'posts'"
-        >
-          Публікації ({{ allUserPosts.length }})
-        </button>
-        <button
-          type="button"
-          class="p-tab"
-          :class="{ active: activeTab === 'about' }"
-          @click="activeTab = 'about'"
-        >
-          Інформація
-        </button>
-      </div>
+      </nav>
     </div>
 
-    <!-- 1. ЗАПИСИ ПРОФІЛЮ (СТІНА) -->
-    <div v-if="activeTab === 'wall'" class="xf-wall-section">
+    <div v-if="saveSuccess" class="save-toast">
+      ✓ Зміни профілю збережено!
+    </div>
+
+    <!-- ==================== 1. ОГЛЯД (CHESS.COM) ==================== -->
+    <div v-if="activeTab === 'overview'" class="profile-grid">
+      <div class="profile-col-main">
+        <!-- Картки рейтингів -->
+        <div class="rating-cards-row">
+          <div class="rating-card" @click="activeTab = 'stats'">
+            <div class="rc-top">
+              <span class="rc-icon">⏱️</span>
+              <div>
+                <div class="rc-label">Рапід</div>
+                <div class="rc-value-row">
+                  <span class="rc-val">{{ rapidElo }}</span>
+                  <span class="rc-delta">+{{ (targetUser.wins || 0) * 8 }}</span>
+                </div>
+              </div>
+            </div>
+            <svg class="sparkline" viewBox="0 0 120 28" preserveAspectRatio="none">
+              <polyline
+                fill="none"
+                stroke="#81b64c"
+                stroke-width="2"
+                points="0,24 22,22 45,23 65,15 88,16 105,8 120,6"
+              />
+            </svg>
+          </div>
+
+          <div class="rating-card" @click="activeTab = 'stats'">
+            <div class="rc-top">
+              <span class="rc-icon">⚡</span>
+              <div>
+                <div class="rc-label">Бліц</div>
+                <div class="rc-value-row">
+                  <span class="rc-val">{{ blitzElo }}</span>
+                  <span class="rc-delta">+{{ (targetUser.wins || 0) * 5 }}</span>
+                </div>
+              </div>
+            </div>
+            <svg class="sparkline" viewBox="0 0 120 28" preserveAspectRatio="none">
+              <polyline
+                fill="none"
+                stroke="#facc15"
+                stroke-width="2"
+                points="0,20 25,21 50,19 75,22 95,14 110,16 120,7"
+              />
+            </svg>
+          </div>
+
+          <div class="rating-card" @click="$emit('open-puzzles')">
+            <div class="rc-top">
+              <span class="rc-icon">🧩</span>
+              <div>
+                <div class="rc-label">Головоломки</div>
+                <div class="rc-value-row">
+                  <span class="rc-val">{{ puzzleElo }}</span>
+                  <span class="rc-delta">+{{ (targetUser.puzzlesSolved || 0) * 15 }}</span>
+                </div>
+              </div>
+            </div>
+            <svg class="sparkline" viewBox="0 0 120 28" preserveAspectRatio="none">
+              <polyline
+                fill="none"
+                stroke="#fb923c"
+                stroke-width="2"
+                points="0,25 30,20 55,17 85,12 105,10 120,9"
+              />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Щоденні партії -->
+        <div class="panel-box">
+          <div class="panel-box-head">
+            <h3>Щоденні партії (0)</h3>
+          </div>
+          <div class="daily-empty-banner">
+            <span>У вас немає незавершених щоденних партій.</span>
+            <button type="button" class="btn-play-green-sm" @click="$emit('start-game')">
+              Грайте
+            </button>
+          </div>
+        </div>
+
+        <!-- Історія партій -->
+        <div class="panel-box">
+          <div class="panel-box-head">
+            <h3>Історія партій ({{ totalGames }})</h3>
+            <button type="button" class="link-more" @click="activeTab = 'games'">
+              Докладніше ›
+            </button>
+          </div>
+
+          <div class="stats-summary-strip">
+            <div class="stat-pill win">
+              <span>Перемоги</span>
+              <strong>{{ targetUser.wins || 0 }}</strong>
+            </div>
+            <div class="stat-pill draw">
+              <span>Нічиї</span>
+              <strong>{{ targetUser.draws || 0 }}</strong>
+            </div>
+            <div class="stat-pill loss">
+              <span>Поразки</span>
+              <strong>{{ targetUser.losses || 0 }}</strong>
+            </div>
+            <div class="stat-pill puzzles">
+              <span>Задачі</span>
+              <strong>{{ targetUser.puzzlesSolved || 0 }}</strong>
+            </div>
+          </div>
+
+          <div v-if="targetUser.about || targetUser.signature" class="about-mini-box">
+            <p v-if="targetUser.about">{{ targetUser.about }}</p>
+            <div v-if="targetUser.signature" class="sig-preview">{{ targetUser.signature }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ПРАВА КОЛОНКА -->
+      <aside class="profile-col-side">
+        <div class="side-widget">
+          <div class="streak-row">
+            <span class="fire-ico">🔥</span>
+            <div>
+              <strong>Рейтинг Elo: {{ rapidElo }}</strong>
+              <div class="muted-xs">Реакцій на форумі: {{ targetUser.reactions || 0 }}</div>
+            </div>
+          </div>
+          <div class="league-row">
+            <span class="league-ico">💎</span>
+            <div>
+              <strong>Ліга Chess.ua</strong>
+              <div class="muted-xs">{{ roleInfo.label }}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="side-widget">
+          <div class="side-widget-head">
+            <span>Друзі <small>{{ communityFriends.length }}</small></span>
+            <button type="button" class="link-xs" @click="activeTab = 'friends'">Усі</button>
+          </div>
+          <div class="friends-mini-grid">
+            <div
+              v-for="friend in communityFriends.slice(0, 10)"
+              :key="friend.id"
+              class="friend-mini-tile"
+              :title="`${friend.nickname} (${friend.elo || 1200})`"
+              @click="$emit('open-profile', friend.nickname)"
+            >
+              <img v-if="friend.avatarUrl" :src="friend.avatarUrl" :alt="friend.nickname" />
+              <span v-else>{{ friend.nickname.charAt(0).toUpperCase() }}</span>
+            </div>
+            <div v-if="communityFriends.length === 0" class="muted-xs">
+              Поки що немає інших гравців
+            </div>
+          </div>
+        </div>
+
+        <div class="side-widget">
+          <div class="side-widget-head">
+            <span>Нагороди <small>{{ awardsList.length }}</small></span>
+            <button type="button" class="link-xs" @click="activeTab = 'awards'">Усі</button>
+          </div>
+          <div class="awards-mini-row">
+            <div
+              v-for="aw in awardsList.slice(0, 3)"
+              :key="aw.id"
+              class="award-badge-card"
+              :style="{ borderColor: aw.color }"
+              :title="aw.title"
+            >
+              <span class="aw-ico">{{ aw.icon }}</span>
+              <span class="aw-cnt">{{ aw.count }}</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- ==================== 2. ЗАПИСИ ПРОФІЛЮ (СТІНА ФОРУМУ) ==================== -->
+    <div v-else-if="activeTab === 'wall'" class="xf-wall-section">
       <div v-if="currentUser && !isCurrentUserMuted" class="wall-composer-card">
         <div class="wall-composer-avatar">
           <img v-if="currentUser.avatarUrl" :src="currentUser.avatarUrl" alt="Avatar" />
@@ -211,7 +385,64 @@
       </div>
     </div>
 
-    <!-- 2. УСІ ДОПИСИ ГРАВЦЯ -->
+    <!-- ==================== 3. ПАРТІЇ ==================== -->
+    <div v-else-if="activeTab === 'games'" class="panel-box">
+      <div class="panel-box-head">
+        <h3>Усі партії ({{ totalGames }})</h3>
+        <button type="button" class="btn-play-green-sm" @click="$emit('start-game')">
+          + Нова партія
+        </button>
+      </div>
+
+      <div class="stats-summary-strip">
+        <div class="stat-pill win"><span>Зіграно партій</span><strong>{{ totalGames }}</strong></div>
+        <div class="stat-pill win"><span>Перемог</span><strong>{{ targetUser.wins || 0 }}</strong></div>
+        <div class="stat-pill draw"><span>Нічиїх</span><strong>{{ targetUser.draws || 0 }}</strong></div>
+        <div class="stat-pill loss"><span>Поразок</span><strong>{{ targetUser.losses || 0 }}</strong></div>
+      </div>
+    </div>
+
+    <!-- ==================== 4. СТАТИСТИКА ==================== -->
+    <div v-else-if="activeTab === 'stats'" class="panel-box">
+      <div class="panel-box-head">
+        <h3>Статистика гравця</h3>
+      </div>
+
+      <table class="chess-stats-table">
+        <thead>
+          <tr>
+            <th>Тип гри</th>
+            <th>Рейтинг</th>
+            <th>Перемоги</th>
+            <th>Нічиї</th>
+            <th>Поразки</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>⏱️ <strong>Рапід</strong></td>
+            <td class="green-bold">{{ rapidElo }}</td>
+            <td>{{ targetUser.wins || 0 }}</td>
+            <td>{{ targetUser.draws || 0 }}</td>
+            <td>{{ targetUser.losses || 0 }}</td>
+          </tr>
+          <tr>
+            <td>⚡ <strong>Бліц</strong></td>
+            <td class="green-bold">{{ blitzElo }}</td>
+            <td>{{ Math.floor((targetUser.wins || 0) / 2) }}</td>
+            <td>{{ targetUser.draws || 0 }}</td>
+            <td>{{ Math.floor((targetUser.losses || 0) / 2) }}</td>
+          </tr>
+          <tr>
+            <td>🧩 <strong>Головоломки</strong></td>
+            <td class="green-bold">{{ puzzleElo }}</td>
+            <td colspan="3">Розв'язано задач: <strong>{{ targetUser.puzzlesSolved || 0 }}</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ==================== 5. ПУБЛІКАЦІЇ НА ФОРУМІ ==================== -->
     <div v-else-if="activeTab === 'posts'" class="xf-user-posts-section">
       <div class="posts-results-header">
         <h3>Усі дописи гравця {{ targetUser.nickname }} ({{ allUserPosts.length }})</h3>
@@ -225,7 +456,7 @@
         v-for="item in allUserPosts"
         :key="item.uid"
         class="search-result-card"
-        @click="$emit('go-to-topic', item.topicId)"
+        @click="handleOpenTopic(item.topicId)"
       >
         <div class="sr-avatar">
           <img v-if="targetUser.avatarUrl" :src="targetUser.avatarUrl" alt="Avatar" />
@@ -255,61 +486,103 @@
       </div>
     </div>
 
-    <!-- 3. ОСТАННЯ АКТИВНІСТЬ -->
-    <div v-else-if="activeTab === 'activity'" class="xf-user-posts-section">
-      <div v-if="allUserPosts.length === 0" class="empty-wall-box">
-        Немає нещодавньої активності.
+    <!-- ==================== 6. ДРУЗІ ==================== -->
+    <div v-else-if="activeTab === 'friends'" class="panel-box">
+      <div class="panel-box-head">
+        <h3>Друзі та гравці спільноти ({{ communityFriends.length }})</h3>
       </div>
 
-      <div
-        v-for="item in allUserPosts.slice(0, 15)"
-        :key="'act-' + item.uid"
-        class="search-result-card"
-        @click="$emit('go-to-topic', item.topicId)"
-      >
-        <div class="sr-body">
-          <div class="sr-title-row">
-            <span class="sr-nick">{{ targetUser.nickname }}</span>
-            <span class="act-verb">
-              {{ item.type === 'topic' ? 'створив(ла) тему' : 'відповів(ла) у темі' }}
-            </span>
-            <span class="sr-topic-title">{{ item.topicTitle }}</span>
+      <div class="friends-search-bar">
+        <Icon icon="mdi:magnify" />
+        <input
+          v-model="friendsSearch"
+          type="text"
+          placeholder="Пошук за ім'ям або нікнеймом користувача..."
+        />
+      </div>
+
+      <div class="friends-full-list">
+        <div v-for="fr in communityFriends" :key="fr.id" class="friend-list-row">
+          <div class="friend-row-left" @click="$emit('open-profile', fr.nickname)">
+            <div class="friend-row-avatar">
+              <img v-if="fr.avatarUrl" :src="fr.avatarUrl" :alt="fr.nickname" />
+              <span v-else>{{ fr.nickname.charAt(0).toUpperCase() }}</span>
+            </div>
+            <div>
+              <div class="friend-nick">
+                {{ fr.nickname }} 🇺🇦
+                <span class="friend-elo-tag">({{ fr.elo || 1200 }})</span>
+              </div>
+              <div class="muted-xs">{{ fr.realName || fr.title || 'Шахіст Chess.ua' }}</div>
+            </div>
           </div>
-          <p class="sr-snippet">{{ stripBbCodes(item.content) }}</p>
-          <div class="sr-meta">{{ item.dateText }}</div>
+
+          <button type="button" class="btn-play-green-sm" @click="$emit('start-game')">
+            ♞ Виклик
+          </button>
+        </div>
+
+        <div v-if="communityFriends.length === 0" class="empty-wall-box">
+          Гравців за вашим запитом не знайдено.
         </div>
       </div>
     </div>
 
-    <!-- 4. ІНФОРМАЦІЯ -->
-    <div v-else-if="activeTab === 'about'" class="xf-about-card">
-      <div class="about-row">
-        <span>Нікнейм:</span>
-        <strong>{{ targetUser.nickname }}</strong>
+    <!-- ==================== 7. НАГОРОДИ ==================== -->
+    <div v-else-if="activeTab === 'awards'" class="panel-box">
+      <div class="panel-box-head">
+        <h3>Досягнення ({{ awardsList.length }})</h3>
       </div>
-      <div class="about-row">
-        <span>Рейтинг Elo:</span>
-        <strong class="elo-highlight">♔ {{ targetUser.elo || 1200 }}</strong>
-      </div>
-      <div class="about-row">
-        <span>Звання / роль:</span>
-        <strong>{{ roleInfo.label }}</strong>
-      </div>
-      <div v-if="targetUser.title" class="about-row">
-        <span>Статус під ніком:</span>
-        <strong>{{ targetUser.title }}</strong>
-      </div>
-      <div v-if="targetUser.about" class="about-row">
-        <span>Про себе:</span>
-        <p>{{ targetUser.about }}</p>
-      </div>
-      <div v-if="targetUser.signature" class="about-row">
-        <span>Підпис на форумі:</span>
-        <p class="sig-preview">{{ targetUser.signature }}</p>
+
+      <div class="awards-full-grid">
+        <div
+          v-for="aw in awardsList"
+          :key="aw.id"
+          class="award-full-card"
+          :style="{ borderColor: aw.color }"
+        >
+          <div class="aw-full-icon">{{ aw.icon }}</div>
+          <div class="aw-full-title">{{ aw.title }}</div>
+          <span class="aw-full-badge">x{{ aw.count }}</span>
+        </div>
       </div>
     </div>
 
-    <!-- МОДАЛКА РЕДАГУВАННЯ БАНЕРА -->
+    <!-- ==================== МОДАЛКА РЕДАГУВАННЯ ПРОФІЛЮ ==================== -->
+    <div v-if="isEditModalOpen" class="modal-overlay" @click.self="isEditModalOpen = false">
+      <div class="banner-modal-box">
+        <h3>Редагувати профіль</h3>
+
+        <label>Ім'я та прізвище</label>
+        <input v-model="editForm.realName" type="text" placeholder="Наприклад: Юра Кондрацький" />
+
+        <label>Місто</label>
+        <input v-model="editForm.city" type="text" placeholder="Наприклад: Тернопіль" />
+
+        <label>Шаховий розряд / статус під ніком</label>
+        <input v-model="editForm.title" type="text" placeholder="Наприклад: II розряд" />
+
+        <label>URL аватара</label>
+        <input v-model="editForm.avatarUrl" type="url" placeholder="https://..." />
+
+        <label>Про себе</label>
+        <textarea v-model="editForm.about" rows="2" placeholder="Коротко про себе..."></textarea>
+
+        <label>Підпис на форумі</label>
+        <input v-model="editForm.signature" type="text" placeholder="Ваш підпис під повідомленнями" />
+
+        <div class="banner-modal-actions">
+          <button type="button" class="btn-cancel" @click="isEditModalOpen = false">
+            Скасувати
+          </button>
+          <button type="button" class="btn-save" @click="saveProfileChanges">
+            Зберегти зміни
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== МОДАЛКА РЕДАГУВАННЯ БАНЕРА ==================== -->
     <div v-if="isBannerModalOpen" class="modal-overlay" @click.self="isBannerModalOpen = false">
       <div class="banner-modal-box">
         <h3>Редагувати банер профілю</h3>
@@ -333,9 +606,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
-import { currentUser } from '../utils/storage.js'
+import { currentUser, updateUserProfile } from '../utils/storage.js'
 import { getRoleInfo, getRoleLevel, getExtraBadgeInfo } from '../rolesConfig.js'
 import { renderBbCodeHtml } from '../bbcodeParser.js'
 import RichTextEditor from './RichTextEditor.vue'
@@ -345,6 +618,8 @@ import {
   forumReplies,
   profilePosts,
   usersByNick,
+  allUsersList,
+  initForumListeners,
   createProfilePost,
   addProfilePostComment,
   deleteProfilePost,
@@ -353,38 +628,61 @@ import {
 
 const props = defineProps({
   nickname: { type: String, required: true },
-  initialTab: { type: String, default: 'wall' }
+  initialTab: { type: String, default: 'overview' },
+  showBackToForum: { type: Boolean, default: true }
 })
 
-const emit = defineEmits(['close', 'go-to-topic', 'open-profile'])
+const emit = defineEmits([
+  'close',
+  'go-to-topic',
+  'open-profile',
+  'start-game',
+  'open-puzzles',
+  'open-forum'
+])
 
-const activeTab = ref(props.initialTab)
+const activeTab = ref(props.initialTab || 'overview')
+const friendsSearch = ref('')
+const saveSuccess = ref(false)
+
+onMounted(() => {
+  initForumListeners()
+})
 
 watch(
   () => [props.nickname, props.initialTab],
   ([, newTab]) => {
-    activeTab.value = newTab || 'wall'
+    activeTab.value = newTab || 'overview'
   }
 )
 
 const targetUser = computed(() => {
-  const key = props.nickname.toLowerCase()
-  return (
-    usersByNick.value[key] || {
-      id: '',
-      nickname: props.nickname,
-      elo: 1200,
-      role: 'player',
-      extraBadges: [],
-      title: '',
-      avatarUrl: '',
-      bannerUrl: '',
-      about: '',
-      signature: '',
-      reactions: 0,
-      points: 10
-    }
-  )
+  const key = (props.nickname || currentUser.value?.nickname || '').toLowerCase()
+  const fromStore = usersByNick.value[key]
+  if (fromStore) return fromStore
+  if (currentUser.value && currentUser.value.nickname?.toLowerCase() === key) {
+    return currentUser.value
+  }
+  return {
+    id: '',
+    nickname: props.nickname || 'Гравець',
+    elo: 1200,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    puzzlesSolved: 0,
+    role: 'player',
+    extraBadges: [],
+    title: '',
+    realName: '',
+    city: 'Україна',
+    avatarUrl: '',
+    bannerUrl: '',
+    about: '',
+    signature: '',
+    reactions: 0,
+    points: 10
+  }
 })
 
 const roleInfo = computed(() => getRoleInfo(targetUser.value.role))
@@ -400,8 +698,8 @@ const isCurrentUserMuted = computed(() =>
   Boolean(currentUser.value?.muteUntil && currentUser.value.muteUntil > Date.now())
 )
 
-const canEditBanner = computed(() =>
-  Boolean(targetUser.value.id && (isOwnProfile.value || myLevel.value >= 8))
+const canEditProfile = computed(() =>
+  Boolean(isOwnProfile.value || myLevel.value >= 8)
 )
 
 const bannerStyle = computed(() => {
@@ -417,6 +715,101 @@ const bannerStyle = computed(() => {
   }
 })
 
+// Рейтинги
+const rapidElo = computed(() => targetUser.value.elo || 1200)
+const blitzElo = computed(() => Math.max(400, (targetUser.value.elo || 1200) - 55))
+const puzzleElo = computed(() => 1200 + (targetUser.value.puzzlesSolved || 0) * 15)
+const totalGames = computed(
+  () => (targetUser.value.wins || 0) + (targetUser.value.losses || 0) + (targetUser.value.draws || 0)
+)
+
+const tabs = computed(() => [
+  { id: 'overview', label: 'Огляд' },
+  { id: 'wall', label: `Записи профілю (${userWallPosts.value.length})` },
+  { id: 'games', label: 'Партії' },
+  { id: 'stats', label: 'Статистика' },
+  { id: 'posts', label: `Публікації (${allUserPosts.value.length})` },
+  { id: 'friends', label: 'Друзі' },
+  { id: 'awards', label: 'Нагороди' }
+])
+
+const communityFriends = computed(() => {
+  const selfLower = targetUser.value.nickname?.toLowerCase()
+  const q = friendsSearch.value.trim().toLowerCase()
+  return allUsersList.value
+    .filter((u) => u.nickname?.toLowerCase() !== selfLower)
+    .filter((u) => !q || u.nickname?.toLowerCase().includes(q) || (u.realName || '').toLowerCase().includes(q))
+})
+
+const awardsList = computed(() => [
+  {
+    id: 'elo1200',
+    title: `Рапід ${rapidElo.value}`,
+    icon: '⏱️',
+    color: '#81b64c',
+    count: Math.max(1, targetUser.value.wins || 1)
+  },
+  {
+    id: 'puzzles',
+    title: `Задачі ${puzzleElo.value}`,
+    icon: '🧩',
+    color: '#f59e0b',
+    count: Math.max(1, targetUser.value.puzzlesSolved || 1)
+  },
+  {
+    id: 'knight',
+    title: 'Вбивчий кінь',
+    icon: '♞',
+    color: '#ef4444',
+    count: 1
+  },
+  {
+    id: 'member',
+    title: 'Учасник Chess.ua',
+    icon: '🇺🇦',
+    color: '#3b82f6',
+    count: 1
+  }
+])
+
+// Модалка редагування профілю
+const isEditModalOpen = ref(false)
+const editForm = reactive({
+  realName: '',
+  city: '',
+  title: '',
+  avatarUrl: '',
+  about: '',
+  signature: ''
+})
+
+const openEditModal = () => {
+  editForm.realName = targetUser.value.realName || ''
+  editForm.city = targetUser.value.city || ''
+  editForm.title = targetUser.value.title || ''
+  editForm.avatarUrl = targetUser.value.avatarUrl || ''
+  editForm.about = targetUser.value.about || ''
+  editForm.signature = targetUser.value.signature || ''
+  isEditModalOpen.value = true
+}
+
+const saveProfileChanges = async () => {
+  await updateUserProfile({
+    realName: editForm.realName.trim(),
+    city: editForm.city.trim(),
+    title: editForm.title.trim(),
+    avatarUrl: editForm.avatarUrl.trim(),
+    about: editForm.about.trim(),
+    signature: editForm.signature.trim()
+  })
+  isEditModalOpen.value = false
+  saveSuccess.value = true
+  setTimeout(() => {
+    saveSuccess.value = false
+  }, 2500)
+}
+
+// Модалка банера
 const isBannerModalOpen = ref(false)
 const bannerInput = ref('')
 watch(isBannerModalOpen, (opened) => {
@@ -429,6 +822,7 @@ const saveProfileBanner = async () => {
   isBannerModalOpen.value = false
 }
 
+// Стіна профілю
 const userWallPosts = computed(() => {
   const key = targetUser.value.nickname.toLowerCase()
   return profilePosts.value.filter((p) => p.targetNickLower === key)
@@ -465,6 +859,7 @@ const handleSendComment = async (postId) => {
   commentInputs[postId] = ''
 }
 
+// Дописи гравця на форумі
 const allUserPosts = computed(() => {
   const nickLower = targetUser.value.nickname.toLowerCase()
   const list = []
@@ -507,6 +902,11 @@ const allUserPosts = computed(() => {
   return list
 })
 
+const handleOpenTopic = (topicId) => {
+  emit('go-to-topic', topicId)
+  emit('open-forum')
+}
+
 const getLiveAvatar = (nick, fallback = '') => {
   if (!nick) return fallback
   return usersByNick.value[nick.toLowerCase()]?.avatarUrl || fallback
@@ -528,10 +928,14 @@ const getPrefixClass = (prefix) => {
 </script>
 
 <style scoped>
-.xf-profile-page {
+.unified-profile-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 20px 48px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
+  color: #ffffff;
 }
 
 .profile-nav-bar {
@@ -558,169 +962,209 @@ const getPrefixClass = (prefix) => {
   color: #ffffff;
 }
 
-.xf-profile-hero {
+.profile-hero-card {
   background: #262421;
   border: 1px solid #3c3a37;
   border-radius: 10px;
   overflow: hidden;
 }
 
-.xf-profile-banner {
-  height: 190px;
+.profile-banner-strip {
+  height: 130px;
   position: relative;
 }
 
 .banner-gradient-mask {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to bottom, rgba(26, 25, 23, 0.15) 0%, rgba(38, 36, 33, 0.96) 100%);
+  background: linear-gradient(to bottom, rgba(26, 25, 23, 0.1) 0%, rgba(38, 36, 33, 0.98) 100%);
 }
 
 .btn-edit-banner {
   position: absolute;
-  top: 14px;
-  right: 16px;
+  top: 12px;
+  right: 14px;
   z-index: 2;
   background: rgba(26, 25, 23, 0.85);
   border: 1px solid #3c3a37;
   color: #ffffff;
-  padding: 7px 12px;
+  padding: 6px 11px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
 }
 
 .btn-edit-banner:hover {
   border-color: #81b64c;
-  background: #312e2b;
 }
 
-.xf-profile-header-content {
+.profile-hero-main {
   display: flex;
+  justify-content: space-between;
   align-items: flex-end;
-  gap: 22px;
-  padding: 0 24px 20px;
-  margin-top: -75px;
+  gap: 20px;
+  padding: 0 24px 18px;
+  margin-top: -54px;
   position: relative;
   z-index: 2;
+  flex-wrap: wrap;
 }
 
-.xf-profile-avatar-large {
-  width: 130px;
-  height: 130px;
-  border-radius: 12px;
-  background: #81b64c;
-  border: 4px solid #262421;
+.profile-hero-left {
+  display: flex;
+  align-items: flex-end;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.profile-avatar-box {
+  width: 116px;
+  height: 116px;
+  border-radius: 10px;
+  background: #312e2b;
+  border: 3px solid #262421;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 48px;
-  font-weight: 900;
-  color: #ffffff;
-  overflow: hidden;
   flex-shrink: 0;
 }
 
-.xf-profile-avatar-large img {
+.profile-avatar-box img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.xf-profile-identity {
-  flex: 1;
-  min-width: 0;
+.avatar-letter {
+  font-size: 46px;
+  font-weight: 900;
+  color: #81b64c;
 }
 
-.xf-profile-nick {
+.profile-nick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.profile-nick {
+  margin: 0;
   font-size: 26px;
   font-weight: 900;
-  margin: 0 0 4px;
   color: #ffffff;
 }
 
-.xf-profile-custom-title {
-  font-size: 13px;
-  color: #bababa;
-  margin-bottom: 8px;
-}
-
-.xf-profile-roles-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
+.ua-flag {
+  font-size: 20px;
 }
 
 .inline-badge {
   width: auto !important;
-  padding: 4px 12px !important;
+  padding: 3px 10px !important;
 }
 
-.xf-profile-meta-line {
+.profile-sub-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12px;
+  gap: 12px;
+  margin-top: 5px;
+  font-size: 13.5px;
+  color: #bababa;
+}
+
+.location-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: #989795;
-  margin-bottom: 14px;
 }
 
-.xf-profile-meta-line strong {
-  color: #e5e7eb;
-}
-
-.xf-profile-counters {
+.profile-rank-row {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 24px;
-  padding-top: 10px;
-  border-top: 1px solid #312e2b;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: #989795;
 }
 
-.counter-block {
+.inline-edit-ico {
   background: none;
   border: none;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  color: inherit;
-  font-family: inherit;
-}
-
-.clickable-counter {
+  color: #989795;
   cursor: pointer;
 }
 
-.clickable-counter:hover .counter-label,
-.clickable-counter:hover .counter-value {
-  color: #81b64c;
+.inline-edit-ico:hover {
+  color: #ffffff;
 }
 
-.counter-label {
+.profile-meta-stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 10px;
   font-size: 12px;
   color: #989795;
 }
 
-.counter-value {
-  font-size: 18px;
-  font-weight: 800;
+.profile-meta-stats strong {
+  color: #e5e7eb;
+}
+
+.online-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #81b64c;
+  font-weight: 700;
+}
+
+.dot-online {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #81b64c;
+}
+
+.btn-edit-profile {
+  background: #312e2b;
+  color: #e5e7eb;
+  border: 1px solid #45423e;
+  padding: 8px 15px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.btn-edit-profile:hover {
+  background: #3d3935;
   color: #ffffff;
 }
 
-.elo-val {
-  color: #81b64c;
+.save-toast {
+  background: rgba(129, 182, 76, 0.2);
+  border: 1px solid #81b64c;
+  color: #a3e635;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
 }
 
-.xf-profile-tabs {
+/* ВКЛАДКИ */
+.profile-tabs-bar {
   display: flex;
   background: #1e1d1a;
   border-top: 1px solid #312e2b;
@@ -728,34 +1172,319 @@ const getPrefixClass = (prefix) => {
   overflow-x: auto;
 }
 
-.p-tab {
+.profile-tab-btn {
   background: none;
   border: none;
   border-bottom: 3px solid transparent;
   color: #989795;
-  padding: 13px 18px;
-  font-size: 14px;
+  padding: 13px 16px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.p-tab:hover {
+.profile-tab-btn:hover {
   color: #ffffff;
 }
 
-.p-tab.active {
+.profile-tab-btn.active {
   color: #ffffff;
   border-bottom-color: #81b64c;
 }
 
+/* ОГЛЯД CHESS.COM */
+.profile-grid {
+  display: grid;
+  grid-template-columns: 1fr 285px;
+  gap: 16px;
+}
+
+.profile-col-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rating-cards-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.rating-card {
+  background: #262421;
+  border: 1px solid #3c3a37;
+  border-radius: 8px;
+  padding: 14px;
+  cursor: pointer;
+  transition: border-color 0.16s;
+}
+
+.rating-card:hover {
+  border-color: #81b64c;
+}
+
+.rc-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.rc-icon {
+  font-size: 24px;
+}
+
+.rc-label {
+  font-size: 12px;
+  color: #989795;
+  font-weight: 700;
+}
+
+.rc-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.rc-val {
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.rc-delta {
+  font-size: 12px;
+  font-weight: 800;
+  color: #81b64c;
+}
+
+.sparkline {
+  width: 100%;
+  height: 28px;
+}
+
+.panel-box {
+  background: #262421;
+  border: 1px solid #3c3a37;
+  border-radius: 8px;
+  padding: 16px 18px;
+}
+
+.panel-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.panel-box-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.link-more {
+  background: none;
+  border: none;
+  color: #989795;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.link-more:hover {
+  color: #ffffff;
+}
+
+.daily-empty-banner {
+  background: #1e1d1a;
+  border-radius: 6px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 13.5px;
+  color: #bababa;
+  flex-wrap: wrap;
+}
+
+.btn-play-green-sm {
+  background: #81b64c;
+  color: #ffffff;
+  border: none;
+  padding: 7px 15px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-play-green-sm:hover {
+  background: #95bb4a;
+}
+
+.stats-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.stat-pill {
+  background: #1e1d1a;
+  border: 1px solid #312e2b;
+  border-radius: 7px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-pill span {
+  font-size: 12px;
+  color: #989795;
+}
+
+.stat-pill strong {
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.stat-pill.win strong { color: #81b64c; }
+.stat-pill.loss strong { color: #ef4444; }
+.stat-pill.puzzles strong { color: #fb923c; }
+
+.about-mini-box {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #312e2b;
+  font-size: 13.5px;
+  color: #d1d5db;
+}
+
+.sig-preview {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: #989795;
+  font-style: italic;
+}
+
+.profile-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.side-widget {
+  background: #262421;
+  border: 1px solid #3c3a37;
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.streak-row,
+.league-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.fire-ico,
+.league-ico {
+  font-size: 22px;
+}
+
+.muted-xs {
+  font-size: 12px;
+  color: #989795;
+}
+
+.side-widget-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 800;
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+
+.side-widget-head small {
+  color: #989795;
+  margin-left: 4px;
+}
+
+.link-xs {
+  background: none;
+  border: none;
+  color: #81b64c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.friends-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.friend-mini-tile {
+  aspect-ratio: 1;
+  border-radius: 5px;
+  background: #312e2b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: #81b64c;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.friend-mini-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.awards-mini-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.award-badge-card {
+  background: #1e1d1a;
+  border: 2px solid;
+  border-radius: 8px;
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.aw-ico {
+  font-size: 22px;
+}
+
+.aw-cnt {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* СТІНА ПРОФІЛЮ */
 .xf-wall-section {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.wall-composer-card {
+.wall-composer-card,
+.wall-post-card {
   display: flex;
   gap: 14px;
   background: #262421;
@@ -817,19 +1546,6 @@ const getPrefixClass = (prefix) => {
   cursor: pointer;
 }
 
-.btn-wall-submit:hover {
-  background: #95bb4a;
-}
-
-.wall-post-card {
-  display: flex;
-  gap: 14px;
-  background: #262421;
-  border: 1px solid #3c3a37;
-  border-radius: 10px;
-  padding: 16px;
-}
-
 .wall-post-main {
   flex: 1;
   min-width: 0;
@@ -853,10 +1569,6 @@ const getPrefixClass = (prefix) => {
   font-weight: 700;
   font-size: 14px;
   cursor: pointer;
-}
-
-.wall-author-link:hover {
-  text-decoration: underline;
 }
 
 .wall-post-date {
@@ -932,8 +1644,29 @@ const getPrefixClass = (prefix) => {
   cursor: pointer;
 }
 
-.wall-comment-form button:hover {
-  border-color: #81b64c;
+/* СТАТИСТИКА, ПУБЛІКАЦІЇ, ДРУЗІ, НАГОРОДИ */
+.chess-stats-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.chess-stats-table th,
+.chess-stats-table td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid #312e2b;
+  font-size: 14px;
+}
+
+.chess-stats-table th {
+  color: #989795;
+  font-size: 12px;
+}
+
+.green-bold {
+  color: #81b64c;
+  font-weight: 900;
+  font-size: 16px;
 }
 
 .xf-user-posts-section {
@@ -960,11 +1693,6 @@ const getPrefixClass = (prefix) => {
   padding: 15px 18px;
   border-bottom: 1px solid #312e2b;
   cursor: pointer;
-  transition: background 0.15s;
-}
-
-.search-result-card:last-child {
-  border-bottom: none;
 }
 
 .search-result-card:hover {
@@ -1024,10 +1752,6 @@ const getPrefixClass = (prefix) => {
   font-size: 15px;
 }
 
-.search-result-card:hover .sr-topic-title {
-  color: #81b64c;
-}
-
 .sr-snippet {
   margin: 0 0 6px;
   font-size: 13px;
@@ -1046,48 +1770,110 @@ const getPrefixClass = (prefix) => {
   color: #989795;
 }
 
-.sr-nick {
-  color: #bababa;
+.friends-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #1e1d1a;
+  border: 1px solid #312e2b;
+  border-radius: 6px;
+  padding: 9px 12px;
+  margin-bottom: 14px;
+  color: #989795;
+}
+
+.friends-search-bar input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-size: 13.5px;
+}
+
+.friends-full-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.friend-list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #1e1d1a;
+  padding: 10px 14px;
+  border-radius: 7px;
+}
+
+.friend-row-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.friend-row-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  background: #312e2b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  color: #81b64c;
+  overflow: hidden;
+}
+
+.friend-row-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.friend-nick {
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.friend-elo-tag {
+  color: #989795;
   font-weight: 600;
 }
 
-.act-verb {
-  color: #989795;
-  font-size: 13px;
-}
-
-.xf-about-card {
-  background: #262421;
-  border: 1px solid #3c3a37;
-  border-radius: 10px;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
+.awards-full-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
 }
 
-.about-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 14px;
-  border-bottom: 1px solid #312e2b;
-  padding-bottom: 10px;
+.award-full-card {
+  background: #1e1d1a;
+  border: 2px solid;
+  border-radius: 10px;
+  padding: 16px 12px;
+  text-align: center;
 }
 
-.about-row span {
-  font-size: 12px;
-  color: #989795;
+.aw-full-icon {
+  font-size: 36px;
+  margin-bottom: 8px;
 }
 
-.elo-highlight {
-  color: #81b64c;
-  font-size: 16px;
+.aw-full-title {
+  font-size: 13px;
+  font-weight: 700;
 }
 
-.sig-preview {
-  color: #bababa;
-  font-style: italic;
+.aw-full-badge {
+  display: inline-block;
+  margin-top: 6px;
+  background: #312e2b;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .empty-wall-box {
@@ -1100,6 +1886,7 @@ const getPrefixClass = (prefix) => {
   font-size: 14px;
 }
 
+/* МОДАЛКИ */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -1115,16 +1902,22 @@ const getPrefixClass = (prefix) => {
   background: #262421;
   border: 1px solid #3c3a37;
   border-radius: 12px;
-  padding: 24px;
+  padding: 22px;
   width: 100%;
   max-width: 460px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
 }
 
 .banner-modal-box h3 {
-  margin: 0;
+  margin: 0 0 4px;
+}
+
+.banner-modal-box label {
+  font-size: 12px;
+  color: #bababa;
+  font-weight: 700;
 }
 
 .banner-modal-box p {
@@ -1133,19 +1926,27 @@ const getPrefixClass = (prefix) => {
   color: #989795;
 }
 
-.banner-modal-box input {
+.banner-modal-box input,
+.banner-modal-box textarea {
   background: #1a1917;
   border: 1px solid #3c3a37;
   border-radius: 6px;
-  padding: 10px 12px;
+  padding: 9px 12px;
   color: #ffffff;
   font-size: 14px;
+  outline: none;
+}
+
+.banner-modal-box input:focus,
+.banner-modal-box textarea:focus {
+  border-color: #81b64c;
 }
 
 .banner-modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+  margin-top: 6px;
 }
 
 .btn-cancel {
@@ -1167,41 +1968,17 @@ const getPrefixClass = (prefix) => {
   cursor: pointer;
 }
 
-@media (max-width: 768px) {
-  .xf-profile-header-content {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding: 0 16px 18px;
+@media (max-width: 880px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
   }
 
-  .xf-profile-avatar-large {
-    width: 104px;
-    height: 104px;
-    font-size: 38px;
+  .rating-cards-row {
+    grid-template-columns: 1fr;
   }
 
-  .xf-profile-roles-row,
-  .xf-profile-meta-line,
-  .xf-profile-counters {
-    justify-content: center;
-  }
-
-  .counter-block {
-    align-items: center;
-  }
-
-  .wall-composer-card,
-  .wall-post-card {
-    flex-direction: column;
-  }
-
-  .wall-comment-form {
-    flex-direction: column;
-  }
-
-  .wall-comment-form button {
-    padding: 8px 14px;
+  .stats-summary-strip {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 </style>

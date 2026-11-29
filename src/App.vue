@@ -1,5 +1,6 @@
 <script setup>
 import { ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { currentUser } from './utils/storage.js'
 
 import Header from './components/Header.vue'
 import HeroSection from './components/HeroSection.vue'
@@ -9,15 +10,36 @@ import SystemRequirements from './components/SystemRequirements.vue'
 import NewsSection from './components/NewsSection.vue'
 import Footer from './components/Footer.vue'
 import Forum from './components/Forum.vue'
+import UserProfileView from './components/UserProfileView.vue'
 
-const currentPage = ref(window.location.pathname.startsWith('/forum') ? 'forum' : 'home')
+const resolveRouteFromUrl = () => {
+  const path = window.location.pathname
+  if (path.startsWith('/forum')) return { page: 'forum', nick: '' }
+  if (path.startsWith('/member/')) {
+    return { page: 'profile', nick: decodeURIComponent(path.replace('/member/', '')) }
+  }
+  return { page: 'home', nick: '' }
+}
+
+const initial = resolveRouteFromUrl()
+const currentPage = ref(initial.page)
+const profileNickname = ref(initial.nick)
 const selectedMode = ref(null)
 
-const navigateTo = (page) => {
+const navigateTo = (page, nick = '') => {
   currentPage.value = page
-  const targetPath = page === 'forum' ? '/forum' : '/'
-  if (window.location.pathname !== targetPath) {
-    window.history.pushState({}, '', targetPath)
+  if (page === 'profile') {
+    const targetNick = nick || currentUser.value?.nickname || ''
+    profileNickname.value = targetNick
+    const targetPath = `/member/${encodeURIComponent(targetNick)}`
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath)
+    }
+  } else {
+    const targetPath = page === 'forum' ? '/forum' : '/'
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath)
+    }
   }
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -39,7 +61,9 @@ const handleSelectMode = (room) => {
 }
 
 const syncRouteWithHistory = () => {
-  currentPage.value = window.location.pathname.startsWith('/forum') ? 'forum' : 'home'
+  const state = resolveRouteFromUrl()
+  currentPage.value = state.page
+  profileNickname.value = state.nick
 }
 
 onMounted(() => {
@@ -53,16 +77,15 @@ onUnmounted(() => {
 
 <template>
   <div class="chess-com-layout">
-    <!-- Ліва бічна панель навігації (як на Chess.com) -->
     <Header
       :active-page="currentPage"
       @open-home="navigateTo('home')"
       @open-forum="navigateTo('forum')"
+      @open-profile="(nick) => navigateTo('profile', nick)"
       @start-game="scrollToSection('chess-arena')"
       @open-puzzles="scrollToSection('game-rooms')"
     />
 
-    <!-- Права основна область контенту -->
     <div class="chess-content-area">
       <!-- Головна сторінка -->
       <main v-if="currentPage === 'home'" class="app-main">
@@ -88,6 +111,19 @@ onUnmounted(() => {
         <div id="chess-news">
           <NewsSection @open-forum="navigateTo('forum')" />
         </div>
+      </main>
+
+      <!-- Єдиний профіль гравця (/member/нікнейм) -->
+      <main v-else-if="currentPage === 'profile'" class="app-main">
+        <UserProfileView
+          :nickname="profileNickname"
+          :show-back-to-forum="false"
+          @close="navigateTo('home')"
+          @open-profile="(nick) => navigateTo('profile', nick)"
+          @open-forum="navigateTo('forum')"
+          @start-game="scrollToSection('chess-arena')"
+          @open-puzzles="scrollToSection('game-rooms')"
+        />
       </main>
 
       <!-- Форум шахової спільноти -->
