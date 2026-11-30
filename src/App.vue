@@ -96,7 +96,7 @@ const syncRouteWithHistory = () => {
   activeOnlineGameId.value = state.gameId
 }
 
-// Глобальний слухач активних онлайн-партій для поточного гравця (працює з будь-якої сторінки)
+// Глобальний слухач активних онлайн-партій (реагує лише на свіжі матчі цієї сесії)
 let unsubGlobalActiveGames = null
 const redirectedGameIds = new Set()
 
@@ -108,22 +108,30 @@ const setupGlobalMatchWatcher = () => {
   const myNickLower = currentUser.value?.nickname?.trim().toLowerCase()
   if (!myNickLower) return
 
+  const sessionStartMs = Date.now() - 15000
+
   const qActive = query(
     collection(db, 'chess_online_games'),
     where('status', '==', 'active')
   )
 
   unsubGlobalActiveGames = onSnapshot(qActive, (snap) => {
-    snap.forEach((docSnap) => {
+    snap.docChanges().forEach((change) => {
+      if (change.type !== 'added' && change.type !== 'modified') return
+
+      const docSnap = change.doc
       const g = docSnap.data()
       const wNick = g.white?.nick?.trim().toLowerCase()
       const bNick = g.black?.nick?.trim().toLowerCase()
 
-      if (wNick === myNickLower || bNick === myNickLower) {
-        if (!redirectedGameIds.has(docSnap.id) && activeOnlineGameId.value !== docSnap.id) {
-          redirectedGameIds.add(docSnap.id)
-          navigateTo('online', docSnap.id)
-        }
+      if (wNick !== myNickLower && bNick !== myNickLower) return
+
+      const createdMs = g.createdAt?.toMillis ? g.createdAt.toMillis() : Date.now()
+      if (createdMs < sessionStartMs) return
+
+      if (!redirectedGameIds.has(docSnap.id) && activeOnlineGameId.value !== docSnap.id) {
+        redirectedGameIds.add(docSnap.id)
+        navigateTo('online', docSnap.id)
       }
     })
   })

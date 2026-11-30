@@ -16,7 +16,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '../firebase.js'
 import { currentUser, updateUserProfile } from '../utils/storage.js'
-import { usersByNick, allUsersList, initForumListeners } from '../forumStore.js'
+import { allUsersList, initForumListeners } from '../forumStore.js'
 import { detectOpening } from '../utils/botEngine.js'
 
 const props = defineProps({
@@ -24,6 +24,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['open-bots', 'open-profile', 'open-forum', 'game-joined', 'game-left'])
+
 // Налаштування дошки та звуків
 const savedRaw = localStorage.getItem('chess_ua_board_settings_v2')
 const settings = reactive({
@@ -190,6 +191,7 @@ const myPlayerAvatar = computed(() => currentUser.value?.avatarUrl || '')
 const liveSeeks = ref([])
 const activeOnlineGames = ref([])
 const myActiveSeekId = ref(null)
+const isAcceptingSeek = ref(false)
 
 const getTimeCategoryIcon = (mins) => {
   if (mins <= 2) return '🔥'
@@ -226,6 +228,7 @@ onMounted(() => {
         if (d.status === 'open') {
           items.push({ id: docSnap.id, ...d })
         } else if (
+          docSnap.id === myActiveSeekId.value &&
           d.status === 'matched' &&
           d.gameId &&
           d.creatorNick?.trim().toLowerCase() === meLower &&
@@ -278,7 +281,6 @@ const createSeekWithColor = async (chosenColor) => {
   seekForm.color = chosenColor
   isCreateModalOpen.value = false
 
-  // Якщо у користувача вже є відкритий запит — видаляємо старий
   if (myActiveSeekId.value) {
     await cancelMySeek(myActiveSeekId.value)
   }
@@ -325,20 +327,6 @@ const handleQuickStartPool = async (pool) => {
       Number(s.increment) === pool.increment
   )
 
-// Швидкий старт: шукає реального суперника з таким же контролем часу або створює запит у лобі
-const handleQuickStartPool = async (pool) => {
-  if (!currentUser.value) {
-    window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
-    return
-  }
-
-  const matchingSeek = liveSeeks.value.find(
-    (s) =>
-      s.creatorNick.toLowerCase() !== myPlayerNick.value.toLowerCase() &&
-      Number(s.minutes) === pool.minutes &&
-      Number(s.increment) === pool.increment
-  )
-
   if (matchingSeek) {
     await handleAcceptSeek(matchingSeek)
     return
@@ -349,8 +337,6 @@ const handleQuickStartPool = async (pool) => {
   seekForm.rated = true
   await createSeekWithColor('random')
 }
-
-const isAcceptingSeek = ref(false)
 
 const handleAcceptSeek = async (seek) => {
   if (!currentUser.value) {
@@ -435,67 +421,6 @@ const handleAcceptSeek = async (seek) => {
     isAcceptingSeek.value = false
   }
 }
-  const whitePlayer = creatorPlaysWhite
-    ? {
-        nick: seek.creatorNick,
-        elo: seek.creatorElo,
-        avatar: seek.creatorAvatar || '',
-        flag: seek.creatorFlag || '🇺🇦'
-      }
-    : {
-        nick: myPlayerNick.value,
-        elo: myPlayerElo.value,
-        avatar: myPlayerAvatar.value,
-        flag: '🇺🇦'
-      }
-
-  const blackPlayer = creatorPlaysWhite
-    ? {
-        nick: myPlayerNick.value,
-        elo: myPlayerElo.value,
-        avatar: myPlayerAvatar.value,
-        flag: '🇺🇦'
-      }
-    : {
-        nick: seek.creatorNick,
-        elo: seek.creatorElo,
-        avatar: seek.creatorAvatar || '',
-        flag: seek.creatorFlag || '🇺🇦'
-      }
-
-  const initialMs = Number(seek.minutes) * 60 * 1000
-  const gameDoc = await addDoc(collection(db, 'chess_online_games'), {
-    white: whitePlayer,
-    black: blackPlayer,
-    fen: new Chess().fen(),
-    history: [],
-    lastMove: null,
-    minutes: Number(seek.minutes),
-    increment: Number(seek.increment),
-    rated: Boolean(seek.rated),
-    whiteTimeMs: initialMs,
-    blackTimeMs: initialMs,
-    status: 'active',
-    winner: '',
-    winReason: '',
-    drawOfferBy: '',
-    chat: [
-      {
-        id: 'sys-1',
-        system: true,
-        text: `НОВА ПАРТІЯ: ${whitePlayer.nick} (${whitePlayer.elo}) vs ${blackPlayer.nick} (${blackPlayer.elo}) (${seek.minutes} + ${seek.increment})`
-      }
-    ],
-    createdAt: serverTimestamp()
-  })
-
-  await updateDoc(doc(db, 'chess_seeks', seek.id), {
-    status: 'matched',
-    gameId: gameDoc.id
-  })
-
-  joinOnlineGame(gameDoc.id)
-}
 
 const sendDirectChallengeToFriend = async (friend) => {
   if (!currentUser.value) {
@@ -517,7 +442,7 @@ const sendDirectChallengeToFriend = async (friend) => {
   showLobbyNotice(`Виклик надіслано гравцю ${friend.nickname}, а запит відкрито у Лобі!`)
 }
 
-// ==================== СТАН ПАРТІЇ (ВІДЕО 2 - CHESS.COM) ====================
+// ==================== СТАН ПАРТІЇ (CHESS.COM) ====================
 const activeGameId = ref(null)
 const manualFlipOffset = ref(false)
 const rightTab = ref('game') // 'game' | 'chat' | 'info'
@@ -560,27 +485,23 @@ const triggerOpponentToast = (msg) => {
   }, 2600)
 }
 
-// Точне визначення кольору поточного користувача в матчі
 const playerColor = computed(() => {
   const me = myPlayerNick.value.trim().toLowerCase()
   if (gameMeta.black.nick.trim().toLowerCase() === me) return 'b'
   return 'w'
 })
 
-// Чи має дошка бути перевернутою (чорні знизу)
 const isBoardFlipped = computed(() => {
   const baseFlipped = playerColor.value === 'b'
   return manualFlipOffset.value ? !baseFlipped : baseFlipped
 })
 
-// Верхній гравець (завжди суперник)
 const topPlayer = computed(() => {
   return isBoardFlipped.value
     ? { ...gameMeta.white, color: 'w', timeMs: whiteTimeMs.value }
     : { ...gameMeta.black, color: 'b', timeMs: blackTimeMs.value }
 })
 
-// Нижній гравець (завжди ВИ — і ваші фігури завжди знизу!)
 const bottomPlayer = computed(() => {
   return isBoardFlipped.value
     ? { ...gameMeta.black, color: 'b', timeMs: blackTimeMs.value }
@@ -618,11 +539,14 @@ const startClockTimer = () => {
 }
 
 const joinOnlineGame = (gameId) => {
+  if (!gameId) return
   activeGameId.value = gameId
   manualFlipOffset.value = false
   viewMode.value = 'game'
   rightTab.value = 'game'
   showVsBanner.value = true
+  emit('game-joined', gameId)
+
   setTimeout(() => {
     showVsBanner.value = false
   }, 2200)
@@ -655,6 +579,34 @@ const joinOnlineGame = (gameId) => {
     startClockTimer()
   })
 }
+
+const leaveOnlineGame = (openModalAfter = false) => {
+  if (unsubActiveGame) {
+    unsubActiveGame()
+    unsubActiveGame = null
+  }
+  if (clockInterval) {
+    clearInterval(clockInterval)
+    clockInterval = null
+  }
+  activeGameId.value = null
+  viewMode.value = 'lobby'
+  lobbyTab.value = 'lobby'
+  emit('game-left')
+
+  if (openModalAfter) {
+    openCreateSeekModal()
+  }
+}
+
+watch(
+  () => props.initialGameId,
+  (newId) => {
+    if (newId && activeGameId.value !== newId) {
+      joinOnlineGame(newId)
+    }
+  }
+)
 
 watch(
   () => currentUser.value?.nickname,
@@ -1163,8 +1115,7 @@ const filteredFriendsList = computed(() => {
                   class="opp-btn-green"
                   @click="
                     showOpponentCard = false;
-                    viewMode = 'lobby';
-                    openCreateSeekModal()
+                    leaveOnlineGame(true)
                   "
                 >
                   ⚔️ Виклик
@@ -1186,7 +1137,7 @@ const filteredFriendsList = computed(() => {
                   @click="
                     opponentBlocked = !opponentBlocked;
                     showOpponentCard = false;
-                    triggerOpponentToast(opponentBlocked ? 'Користувача заблоковано' : 'Розблоковано')
+                    triggerOpponentToast(opponentBlocked ? 'Користувача заблоковано' : 'Розблокувати')
                   "
                 >
                   <Icon icon="mdi:cancel" /> {{ opponentBlocked ? 'Розблокувати' : 'Заблокувати' }}
@@ -1418,10 +1369,7 @@ const filteredFriendsList = computed(() => {
                   <button
                     type="button"
                     class="btn-new-pool"
-                    @click="
-                      viewMode = 'lobby';
-                      lobbyTab = 'lobby'
-                    "
+                    @click="leaveOnlineGame(false)"
                   >
                     У Лобі
                   </button>
@@ -1429,10 +1377,7 @@ const filteredFriendsList = computed(() => {
                   <button
                     type="button"
                     class="btn-rematch"
-                    @click="
-                      viewMode = 'lobby';
-                      openCreateSeekModal()
-                    "
+                    @click="leaveOnlineGame(true)"
                   >
                     Новий запит
                   </button>
@@ -1603,7 +1548,7 @@ const filteredFriendsList = computed(() => {
               type="button"
               class="ctrl-btn"
               title="Повернутися до лобі"
-              @click="viewMode = 'lobby'"
+              @click="leaveOnlineGame(false)"
             >
               Лобі
             </button>
@@ -2203,13 +2148,14 @@ const filteredFriendsList = computed(() => {
   cursor: pointer;
 }
 
+/* ==================== СТИЛІ ОНЛАЙН-ПАРТІЇ (CHESS.COM) ==================== */
 .online-game-layout {
-  max-width: 1140px;
+  max-width: 1120px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 620px) 370px;
+  grid-template-columns: minmax(0, 620px) 340px;
   justify-content: center;
-  gap: 22px;
+  gap: 20px;
   align-items: start;
 }
 
@@ -2217,7 +2163,6 @@ const filteredFriendsList = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  position: relative;
 }
 
 .player-bar {
@@ -2225,6 +2170,7 @@ const filteredFriendsList = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 4px 2px;
 }
 
 .player-identity-trigger {
@@ -2239,18 +2185,20 @@ const filteredFriendsList = computed(() => {
   width: 38px;
   height: 38px;
   border-radius: 6px;
-  background: #3b82f6;
+  background: #312e2b;
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 900;
-  font-size: 16px;
   overflow: hidden;
   flex-shrink: 0;
 }
 
 .p-avatar.user {
   background: #81b64c;
+  color: #1a1917;
 }
 
 .p-avatar img {
@@ -2268,6 +2216,7 @@ const filteredFriendsList = computed(() => {
 
 .p-nick {
   font-weight: 800;
+  color: #ffffff;
 }
 
 .p-elo {
@@ -2285,40 +2234,65 @@ const filteredFriendsList = computed(() => {
 }
 
 .resigned-pill {
-  background: #3c3a37;
-  color: #bababa;
+  background: #dc2626;
+  color: #ffffff;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   padding: 2px 7px;
   border-radius: 4px;
 }
 
 .captured-pieces-line {
+  min-height: 16px;
+  font-size: 13px;
+  color: #bababa;
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 16px;
-  font-size: 13.5px;
-  color: #bababa;
 }
 
 .mat-diff {
-  font-size: 11px;
-  font-weight: 800;
-  color: #989795;
   margin-left: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #989795;
+}
+
+.chess-clock-box {
+  background: #1a1917;
+  color: #989795;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 21px;
+  font-weight: 900;
+  padding: 7px 14px;
+  border-radius: 6px;
+  min-width: 104px;
+  text-align: right;
+  border: 1px solid #312e2b;
+}
+
+.chess-clock-box.active {
+  background: #ffffff;
+  color: #1a1917;
+  border-color: #ffffff;
+}
+
+.chess-clock-box.active.low {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
 }
 
 .opponent-profile-popover {
   position: absolute;
-  top: 44px;
+  top: 46px;
   left: 0;
-  width: 265px;
+  width: 260px;
   background: #211f1c;
   border: 1px solid #3c3a37;
   border-radius: 8px;
   padding: 12px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.75);
   z-index: 60;
 }
 
@@ -2330,15 +2304,14 @@ const filteredFriendsList = computed(() => {
 }
 
 .opp-pop-ava {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 6px;
-  background: #3b82f6;
+  background: #312e2b;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 900;
-  font-size: 18px;
   overflow: hidden;
 }
 
@@ -2351,12 +2324,11 @@ const filteredFriendsList = computed(() => {
 .opp-pop-nick {
   font-weight: 800;
   font-size: 14px;
-  color: #ffffff;
+  cursor: pointer;
 }
 
 .opp-pop-nick:hover {
   color: #81b64c;
-  text-decoration: underline;
 }
 
 .opp-pop-status {
@@ -2367,34 +2339,32 @@ const filteredFriendsList = computed(() => {
 .opp-pop-buttons {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 8px;
 }
 
-.opp-btn-dark {
-  background: #312e2b;
-  border: 1px solid #45423e;
-  color: #ffffff;
-  padding: 7px 8px;
-  border-radius: 6px;
+.opp-btn-dark,
+.opp-btn-green {
+  border: none;
+  border-radius: 5px;
+  padding: 6px 8px;
   font-size: 12px;
   font-weight: 700;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   cursor: pointer;
 }
 
+.opp-btn-dark {
+  background: #312e2b;
+  color: #e5e7eb;
+}
+
 .opp-btn-green {
   background: #81b64c;
-  border: none;
   color: #ffffff;
-  padding: 7px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 800;
-  cursor: pointer;
 }
 
 .opp-pop-menu {
@@ -2408,65 +2378,46 @@ const filteredFriendsList = computed(() => {
   background: transparent;
   border: none;
   color: #bababa;
-  padding: 7px 6px;
+  padding: 6px 4px;
   font-size: 12.5px;
-  text-align: left;
   display: flex;
   align-items: center;
   gap: 8px;
-  border-radius: 5px;
   cursor: pointer;
+  text-align: left;
 }
 
 .opp-pop-menu button:hover {
-  background: #2b2926;
   color: #ffffff;
 }
 
-.opp-toast,
-.draw-offer-banner {
-  background: rgba(129, 182, 76, 0.22);
-  border: 1px solid #81b64c;
-  color: #d9f99d;
-  padding: 6px 12px;
-  border-radius: 6px;
+.opp-toast {
+  background: #312e2b;
+  border-left: 3px solid #81b64c;
+  padding: 7px 12px;
+  border-radius: 5px;
   font-size: 12.5px;
-  font-weight: 700;
+}
+
+.draw-offer-banner {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  padding: 8px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  font-size: 13px;
 }
 
 .btn-accept-draw {
   background: #81b64c;
   color: #ffffff;
   border: none;
-  padding: 4px 10px;
-  border-radius: 4px;
+  padding: 5px 11px;
+  border-radius: 5px;
   font-weight: 800;
   cursor: pointer;
-}
-
-.chess-clock-box {
-  background: #1a1917;
-  color: #989795;
-  padding: 7px 14px;
-  border-radius: 6px;
-  font-family: monospace;
-  font-size: 20px;
-  font-weight: 900;
-  min-width: 96px;
-  text-align: right;
-}
-
-.chess-clock-box.active {
-  background: #ffffff;
-  color: #1a1917;
-}
-
-.chess-clock-box.active.low {
-  background: #dc2626;
-  color: #ffffff;
 }
 
 .board-shell {
@@ -2475,7 +2426,7 @@ const filteredFriendsList = computed(() => {
   aspect-ratio: 1;
   border-radius: 6px;
   overflow: hidden;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 .board-grid-8x8 {
@@ -2484,7 +2435,6 @@ const filteredFriendsList = computed(() => {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
-  user-select: none;
 }
 
 .sq-cell {
@@ -2492,7 +2442,7 @@ const filteredFriendsList = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  user-select: none;
 }
 
 .sq-cell.is-selected::after,
@@ -2500,107 +2450,98 @@ const filteredFriendsList = computed(() => {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(245, 246, 130, 0.65);
+  background: rgba(255, 255, 51, 0.42);
   pointer-events: none;
 }
 
 .coord-r {
   position: absolute;
-  top: 3px;
-  left: 4px;
-  font-size: 11px;
+  top: 2px;
+  left: 3px;
+  font-size: 10.5px;
   font-weight: 800;
   pointer-events: none;
-  z-index: 2;
 }
 
 .coord-f {
   position: absolute;
-  bottom: 2px;
-  right: 4px;
-  font-size: 11px;
+  bottom: 1px;
+  right: 3px;
+  font-size: 10.5px;
   font-weight: 800;
   pointer-events: none;
-  z-index: 2;
 }
 
 .legal-marker {
-  width: 28%;
-  height: 28%;
+  position: absolute;
+  width: 30%;
+  height: 30%;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.22);
+  background: rgba(20, 20, 19, 0.22);
   z-index: 3;
   pointer-events: none;
 }
 
 .legal-marker.is-cap {
-  width: 86%;
-  height: 86%;
+  width: 84%;
+  height: 84%;
   background: transparent;
-  border: 5px solid rgba(0, 0, 0, 0.22);
+  border: 5px solid rgba(20, 20, 19, 0.22);
 }
 
 .svg-piece-box {
   width: 88%;
   height: 88%;
+  z-index: 2;
+  cursor: grab;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 4;
-  cursor: grab;
-  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.svg-piece-box:active {
-  cursor: grabbing;
-  transform: scale(1.08);
 }
 
 .neo-svg {
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
 }
 
 .vs-splash-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(20, 19, 17, 0.55);
+  background: rgba(20, 19, 17, 0.78);
+  z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  z-index: 18;
+  gap: 12px;
   pointer-events: none;
 }
 
 .vs-card {
-  background: #211f1c;
+  background: #262421;
   border: 1px solid #3c3a37;
   border-radius: 10px;
-  padding: 12px 18px;
-  min-width: 240px;
+  padding: 12px 20px;
   display: flex;
   align-items: center;
   gap: 12px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  min-width: 220px;
 }
 
 .vs-ava {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
-  background: #3b82f6;
+  background: #312e2b;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 900;
-  font-size: 18px;
 }
 
 .vs-ava.green {
   background: #81b64c;
+  color: #1a1917;
 }
 
 .vs-sub {
@@ -2611,18 +2552,17 @@ const filteredFriendsList = computed(() => {
 .vs-badge {
   font-weight: 900;
   font-size: 18px;
-  color: #ffffff;
-  text-shadow: 0 2px 8px #000;
+  color: #81b64c;
 }
 
 .result-modal-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(20, 19, 17, 0.65);
+  background: rgba(0, 0, 0, 0.65);
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 22;
   padding: 16px;
 }
 
@@ -2631,27 +2571,27 @@ const filteredFriendsList = computed(() => {
   border: 1px solid #3c3a37;
   border-radius: 12px;
   width: 100%;
-  max-width: 310px;
+  max-width: 320px;
   overflow: hidden;
   text-align: center;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
 }
 
 .rc-header {
-  background: #1e1d1a;
-  padding: 16px;
+  background: #1a1917;
+  padding: 18px 16px;
   border-bottom: 1px solid #312e2b;
 }
 
 .rc-header h3 {
   margin: 0 0 4px;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 900;
 }
 
 .rc-header p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: #989795;
 }
 
@@ -2664,25 +2604,22 @@ const filteredFriendsList = computed(() => {
 
 .rc-rating-row {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13px;
-  color: #989795;
-}
-
-.rc-rating-row strong {
-  font-size: 22px;
-  color: #ffffff;
+  justify-content: space-between;
+  align-items: center;
+  background: #1e1d1a;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
 }
 
 .rc-rating-row small.plus {
   color: #81b64c;
-  font-size: 14px;
+  margin-left: 4px;
 }
 
 .rc-rating-row small.minus {
   color: #ef4444;
-  font-size: 14px;
+  margin-left: 4px;
 }
 
 .rc-buttons {
@@ -2692,35 +2629,32 @@ const filteredFriendsList = computed(() => {
 }
 
 .btn-new-pool {
-  background: #81b64c;
+  background: #312e2b;
   color: #ffffff;
-  border: none;
-  padding: 10px 8px;
+  border: 1px solid #45423e;
+  padding: 10px;
   border-radius: 7px;
   font-weight: 800;
-  font-size: 13px;
   cursor: pointer;
 }
 
 .btn-rematch {
-  background: #312e2b;
+  background: #81b64c;
   color: #ffffff;
-  border: 1px solid #45423e;
-  padding: 10px 8px;
+  border: none;
+  padding: 10px;
   border-radius: 7px;
-  font-weight: 700;
-  font-size: 13px;
+  font-weight: 800;
   cursor: pointer;
 }
 
 .right-match-sidebar {
   background: #211f1c;
   border: 1px solid #312e2b;
-  border-radius: 10px;
-  min-height: 620px;
+  border-radius: 8px;
+  height: 620px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   overflow: hidden;
 }
 
@@ -2728,16 +2662,16 @@ const filteredFriendsList = computed(() => {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   background: #1a1917;
-  border-bottom: 1px solid #2e2c29;
+  border-bottom: 1px solid #312e2b;
 }
 
 .m-tab {
   background: transparent;
   border: none;
-  border-bottom: 3px solid transparent;
+  border-bottom: 2px solid transparent;
   color: #989795;
-  padding: 10px 6px;
-  font-size: 12px;
+  padding: 11px 6px;
+  font-size: 12.5px;
   font-weight: 700;
   display: flex;
   flex-direction: column;
@@ -2748,8 +2682,8 @@ const filteredFriendsList = computed(() => {
 
 .m-tab.active {
   color: #ffffff;
-  background: #211f1c;
   border-bottom-color: #81b64c;
+  background: #211f1c;
 }
 
 .match-tab-content {
@@ -2760,36 +2694,35 @@ const filteredFriendsList = computed(() => {
 }
 
 .opening-header-bar {
-  padding: 9px 14px;
-  background: #262421;
-  border-bottom: 1px solid #2e2c29;
+  background: #1e1d1a;
+  padding: 8px 12px;
   font-size: 12px;
-  font-weight: 700;
   color: #bababa;
+  border-bottom: 1px solid #2e2c29;
 }
 
 .moves-scroll-list {
   flex: 1;
   overflow-y: auto;
-  padding: 10px 14px;
-  font-size: 13px;
+  padding: 8px 0;
 }
 
 .empty-moves-hint {
-  color: #989795;
+  padding: 24px 14px;
   text-align: center;
-  padding: 24px 0;
+  font-size: 13px;
+  color: #989795;
 }
 
 .move-line {
   display: grid;
-  grid-template-columns: 36px 1fr 1fr;
-  padding: 4px 6px;
-  border-radius: 4px;
+  grid-template-columns: 42px 1fr 1fr;
+  padding: 5px 12px;
+  font-size: 13px;
 }
 
-.move-line:nth-child(odd) {
-  background: rgba(255, 255, 255, 0.03);
+.move-line:nth-child(even) {
+  background: #1e1d1a;
 }
 
 .m-num {
@@ -2806,18 +2739,19 @@ const filteredFriendsList = computed(() => {
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: 7px;
+  font-size: 13px;
 }
 
 .sys-msg {
   color: #989795;
-  font-size: 11.5px;
+  font-size: 12px;
+  font-style: italic;
 }
 
 .chat-input-form {
   display: flex;
-  border-top: 1px solid #2e2c29;
+  border-top: 1px solid #312e2b;
   padding: 8px;
   gap: 6px;
 }
@@ -2826,18 +2760,19 @@ const filteredFriendsList = computed(() => {
   flex: 1;
   background: #1a1917;
   border: 1px solid #3c3a37;
-  border-radius: 6px;
+  border-radius: 5px;
   padding: 7px 10px;
   color: #ffffff;
-  font-size: 12.5px;
+  font-size: 13px;
+  outline: none;
 }
 
 .chat-input-form button {
-  background: #312e2b;
+  background: #81b64c;
   border: none;
   color: #ffffff;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: 5px;
   cursor: pointer;
 }
 
@@ -2858,9 +2793,9 @@ const filteredFriendsList = computed(() => {
 }
 
 .match-sidebar-footer {
-  padding: 12px;
   background: #1a1917;
-  border-top: 1px solid #2e2c29;
+  border-top: 1px solid #312e2b;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2869,11 +2804,12 @@ const filteredFriendsList = computed(() => {
 .match-mini-summary {
   font-size: 11.5px;
   color: #989795;
+  text-align: center;
 }
 
 .match-controls-grid {
   display: grid;
-  grid-template-columns: 40px 1fr 1fr 60px;
+  grid-template-columns: repeat(4, 1fr);
   gap: 6px;
 }
 
@@ -2881,15 +2817,18 @@ const filteredFriendsList = computed(() => {
   background: #2b2926;
   border: 1px solid #3c3a37;
   color: #e5e7eb;
-  padding: 8px 6px;
+  padding: 8px 4px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .ctrl-btn:hover:not(:disabled) {
-  background: #35322e;
+  background: #383531;
   color: #ffffff;
 }
 
@@ -2899,19 +2838,19 @@ const filteredFriendsList = computed(() => {
 }
 
 .ctrl-btn.danger:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.22);
-  border-color: #ef4444;
+  background: rgba(220, 38, 38, 0.25);
+  border-color: #dc2626;
+  color: #fca5a5;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 960px) {
   .lobby-container,
   .online-game-layout {
     grid-template-columns: 1fr;
-    max-width: 580px;
   }
 
   .right-match-sidebar {
-    min-height: auto;
+    height: 420px;
   }
 }
 </style>
