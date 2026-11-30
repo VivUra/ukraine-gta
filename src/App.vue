@@ -1,5 +1,7 @@
 <script setup>
-import { ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { collection, query, where, onSnapshot } from 'firebase/firestore'
+import { db } from './firebase.js'
 import { currentUser } from './utils/storage.js'
 
 import Header from './components/Header.vue'
@@ -16,38 +18,54 @@ import UserProfileView from './components/UserProfileView.vue'
 
 const resolveRouteFromUrl = () => {
   const path = window.location.pathname
-  if (path.startsWith('/play/online')) return { page: 'online', nick: '' }
-  if (path.startsWith('/play/bots')) return { page: 'bots', nick: '' }
-  if (path.startsWith('/forum')) return { page: 'forum', nick: '' }
-  if (path.startsWith('/member/')) {
-    return { page: 'profile', nick: decodeURIComponent(path.replace('/member/', '')) }
+  const params = new URLSearchParams(window.location.search)
+  if (path.startsWith('/play/online')) {
+    return { page: 'online', nick: '', gameId: params.get('gameId') || '' }
   }
-  return { page: 'home', nick: '' }
+  if (path.startsWith('/play/bots')) return { page: 'bots', nick: '', gameId: '' }
+  if (path.startsWith('/forum')) return { page: 'forum', nick: '', gameId: '' }
+  if (path.startsWith('/member/')) {
+    return {
+      page: 'profile',
+      nick: decodeURIComponent(path.replace('/member/', '')),
+      gameId: ''
+    }
+  }
+  return { page: 'home', nick: '', gameId: '' }
 }
 
 const initial = resolveRouteFromUrl()
 const currentPage = ref(initial.page)
 const profileNickname = ref(initial.nick)
+const activeOnlineGameId = ref(initial.gameId)
 const selectedMode = ref(null)
 
-const navigateTo = (page, nick = '') => {
+const navigateTo = (page, param = '') => {
   currentPage.value = page
+
   if (page === 'profile') {
-    const targetNick = nick || currentUser.value?.nickname || ''
+    const targetNick = param || currentUser.value?.nickname || ''
     profileNickname.value = targetNick
+    activeOnlineGameId.value = ''
     const targetPath = `/member/${encodeURIComponent(targetNick)}`
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
+  } else if (page === 'online') {
+    const gId = param || activeOnlineGameId.value || ''
+    activeOnlineGameId.value = gId
+    const targetUrl = gId ? `/play/online?gameId=${encodeURIComponent(gId)}` : '/play/online'
+    if (window.location.pathname + window.location.search !== targetUrl) {
+      window.history.pushState({}, '', targetUrl)
+    }
   } else {
+    activeOnlineGameId.value = ''
     const targetPath =
       page === 'forum'
         ? '/forum'
-        : page === 'online'
-          ? '/play/online'
-          : page === 'bots'
-            ? '/play/bots'
-            : '/'
+        : page === 'bots'
+          ? '/play/bots'
+          : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -75,7 +93,49 @@ const syncRouteWithHistory = () => {
   const state = resolveRouteFromUrl()
   currentPage.value = state.page
   profileNickname.value = state.nick
+  activeOnlineGameId.value = state.gameId
 }
+
+// Глобальний слухач активних онлайн-партій для поточного гравця (працює з будь-якої сторінки)
+let unsubGlobalActiveGames = null
+const redirectedGameIds = new Set()
+
+const setupGlobalMatchWatcher = () => {
+  if (unsubGlobalActiveGames) {
+    unsubGlobalActiveGames()
+    unsubGlobalActiveGames = null
+  }
+  const myNickLower = currentUser.value?.nickname?.trim().toLowerCase()
+  if (!myNickLower) return
+
+  const qActive = query(
+    collection(db, 'chess_online_games'),
+    where('status', '==', 'active')
+  )
+
+  unsubGlobalActiveGames = onSnapshot(qActive, (snap) => {
+    snap.forEach((docSnap) => {
+      const g = docSnap.data()
+      const wNick = g.white?.nick?.trim().toLowerCase()
+      const bNick = g.black?.nick?.trim().toLowerCase()
+
+      if (wNick === myNickLower || bNick === myNickLower) {
+        if (!redirectedGameIds.has(docSnap.id) && activeOnlineGameId.value !== docSnap.id) {
+          redirectedGameIds.add(docSnap.id)
+          navigateTo('online', docSnap.id)
+        }
+      }
+    })
+  })
+}
+
+watch(
+  () => currentUser.value?.nickname,
+  () => {
+    setupGlobalMatchWatcher()
+  },
+  { immediate: true }
+)
 
 onMounted(() => {
   window.addEventListener('popstate', syncRouteWithHistory)
@@ -83,6 +143,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('popstate', syncRouteWithHistory)
+  if (unsubGlobalActiveGames) unsubGlobalActiveGames()
 })
 </script>
 
@@ -103,6 +164,9 @@ onUnmounted(() => {
       <!-- Окрема сторінка «Грати онлайн» (/play/online) -->
       <main v-if="currentPage === 'online'" class="app-main">
         <PlayOnlineArena
+          :initial-game-id="activeOnlineGameId"
+          @game-joined="(gId) => navigateTo('online', gId)"
+          @game-left="navigateTo('online', '')"
           @open-bots="navigateTo('bots')"
           @open-forum="navigateTo('forum')"
           @open-profile="(nick) => navigateTo('profile', nick)"

@@ -19,8 +19,11 @@ import { currentUser, updateUserProfile } from '../utils/storage.js'
 import { usersByNick, allUsersList, initForumListeners } from '../forumStore.js'
 import { detectOpening } from '../utils/botEngine.js'
 
-const emit = defineEmits(['open-bots', 'open-profile', 'open-forum'])
+const props = defineProps({
+  initialGameId: { type: String, default: '' }
+})
 
+const emit = defineEmits(['open-bots', 'open-profile', 'open-forum', 'game-joined', 'game-left'])
 // Налаштування дошки та звуків
 const savedRaw = localStorage.getItem('chess_ua_board_settings_v2')
 const settings = reactive({
@@ -208,15 +211,26 @@ let unsubActiveGame = null
 
 onMounted(() => {
   initForumListeners()
+
+  if (props.initialGameId) {
+    joinOnlineGame(props.initialGameId)
+  }
+
   try {
     const qSeeks = query(collection(db, 'chess_seeks'), orderBy('createdAt', 'desc'), limit(40))
     unsubSeeks = onSnapshot(qSeeks, (snap) => {
       const items = []
+      const meLower = myPlayerNick.value.trim().toLowerCase()
       snap.forEach((docSnap) => {
         const d = docSnap.data()
         if (d.status === 'open') {
           items.push({ id: docSnap.id, ...d })
-        } else if (docSnap.id === myActiveSeekId.value && d.status === 'matched' && d.gameId) {
+        } else if (
+          d.status === 'matched' &&
+          d.gameId &&
+          d.creatorNick?.trim().toLowerCase() === meLower &&
+          activeGameId.value !== d.gameId
+        ) {
           myActiveSeekId.value = null
           joinOnlineGame(d.gameId)
         }
@@ -311,6 +325,20 @@ const handleQuickStartPool = async (pool) => {
       Number(s.increment) === pool.increment
   )
 
+// Швидкий старт: шукає реального суперника з таким же контролем часу або створює запит у лобі
+const handleQuickStartPool = async (pool) => {
+  if (!currentUser.value) {
+    window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
+    return
+  }
+
+  const matchingSeek = liveSeeks.value.find(
+    (s) =>
+      s.creatorNick.toLowerCase() !== myPlayerNick.value.toLowerCase() &&
+      Number(s.minutes) === pool.minutes &&
+      Number(s.increment) === pool.increment
+  )
+
   if (matchingSeek) {
     await handleAcceptSeek(matchingSeek)
     return
@@ -321,6 +349,8 @@ const handleQuickStartPool = async (pool) => {
   seekForm.rated = true
   await createSeekWithColor('random')
 }
+
+const isAcceptingSeek = ref(false)
 
 const handleAcceptSeek = async (seek) => {
   if (!currentUser.value) {
@@ -334,9 +364,77 @@ const handleAcceptSeek = async (seek) => {
     return
   }
 
-  const creatorPlaysWhite =
-    seek.color === 'w' ? true : seek.color === 'b' ? false : Math.random() < 0.5
+  if (isAcceptingSeek.value) return
+  isAcceptingSeek.value = true
 
+  try {
+    const creatorPlaysWhite =
+      seek.color === 'w' ? true : seek.color === 'b' ? false : Math.random() < 0.5
+
+    const whitePlayer = creatorPlaysWhite
+      ? {
+          nick: seek.creatorNick,
+          elo: seek.creatorElo,
+          avatar: seek.creatorAvatar || '',
+          flag: seek.creatorFlag || '🇺🇦'
+        }
+      : {
+          nick: myPlayerNick.value,
+          elo: myPlayerElo.value,
+          avatar: myPlayerAvatar.value,
+          flag: '🇺🇦'
+        }
+
+    const blackPlayer = creatorPlaysWhite
+      ? {
+          nick: myPlayerNick.value,
+          elo: myPlayerElo.value,
+          avatar: myPlayerAvatar.value,
+          flag: '🇺🇦'
+        }
+      : {
+          nick: seek.creatorNick,
+          elo: seek.creatorElo,
+          avatar: seek.creatorAvatar || '',
+          flag: seek.creatorFlag || '🇺🇦'
+        }
+
+    const initialMs = Number(seek.minutes) * 60 * 1000
+    const gameDoc = await addDoc(collection(db, 'chess_online_games'), {
+      white: whitePlayer,
+      black: blackPlayer,
+      fen: new Chess().fen(),
+      history: [],
+      lastMove: null,
+      minutes: Number(seek.minutes),
+      increment: Number(seek.increment),
+      rated: Boolean(seek.rated),
+      whiteTimeMs: initialMs,
+      blackTimeMs: initialMs,
+      status: 'active',
+      winner: '',
+      winReason: '',
+      drawOfferBy: '',
+      chat: [
+        {
+          id: 'sys-1',
+          system: true,
+          text: `НОВА ПАРТІЯ: ${whitePlayer.nick} (${whitePlayer.elo}) vs ${blackPlayer.nick} (${blackPlayer.elo}) (${seek.minutes} + ${seek.increment})`
+        }
+      ],
+      createdAt: serverTimestamp()
+    })
+
+    await updateDoc(doc(db, 'chess_seeks', seek.id), {
+      status: 'matched',
+      gameId: gameDoc.id
+    })
+
+    joinOnlineGame(gameDoc.id)
+  } finally {
+    isAcceptingSeek.value = false
+  }
+}
   const whitePlayer = creatorPlaysWhite
     ? {
         nick: seek.creatorNick,
