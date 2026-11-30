@@ -1,6 +1,17 @@
 import { ref } from 'vue'
 import { db } from '../firebase.js'
-import { collection, addDoc, getDocs, query, where, doc, updateDoc, onSnapshot } from 'firebase/firestore'
+import {
+  collection,
+  addDoc,
+  getDocs,
+  query,
+  where,
+  doc,
+  updateDoc,
+  onSnapshot,
+  arrayUnion,
+  arrayRemove
+} from 'firebase/firestore'
 import { normalizeUserRoles } from '../rolesConfig.js'
 
 const STORAGE_KEY = 'chess_ua_current_user'
@@ -17,18 +28,10 @@ const saveSession = (userObj) => {
 
 export const initCurrentUserSync = () => {
   if (!currentUser.value?.id) return
-  onSnapshot(doc(db, USERS_COLLECTION, currentUser.value.id), async (snap) => {
+  onSnapshot(doc(db, USERS_COLLECTION, currentUser.value.id), (snap) => {
     if (snap.exists()) {
       const data = snap.data()
-      let rolesList = normalizeUserRoles(data)
-
-      if (data.nickname?.toLowerCase() === 'yurii_kondratskyi' && !rolesList.includes('lead_dev')) {
-        rolesList = ['lead_dev']
-        await updateDoc(doc(db, USERS_COLLECTION, snap.id), {
-          role: 'lead_dev',
-          roles: rolesList
-        })
-      }
+      const rolesList = normalizeUserRoles(data)
 
       saveSession({
         id: snap.id,
@@ -41,6 +44,7 @@ export const initCurrentUserSync = () => {
         role: rolesList[0] || 'unranked',
         roles: rolesList,
         extraBadges: data.extraBadges || [],
+        friends: Array.isArray(data.friends) ? data.friends : [],
         title: data.title || '',
         avatarUrl: data.avatarUrl || '',
         status: data.status || '',
@@ -71,8 +75,6 @@ export const registerUser = async (nickname, password) => {
     throw new Error('Шахіст із таким нікнеймом вже існує.')
   }
 
-  const initialRole = cleanNick.toLowerCase() === 'yurii_kondratskyi' ? 'lead_dev' : 'unranked'
-
   const newUserData = {
     nickname: cleanNick,
     nicknameLower: cleanNick.toLowerCase(),
@@ -82,9 +84,10 @@ export const registerUser = async (nickname, password) => {
     losses: 0,
     draws: 0,
     puzzlesSolved: 0,
-    role: initialRole,
-    roles: [initialRole],
+    role: 'unranked',
+    roles: ['unranked'],
     extraBadges: [],
+    friends: [],
     title: '',
     avatarUrl: '',
     status: '',
@@ -118,14 +121,7 @@ export const loginUser = async (nickname, password) => {
 
   if (userData.password !== password) throw new Error('Невірний пароль.')
 
-  let rolesList = normalizeUserRoles(userData)
-  if (userData.nickname?.toLowerCase() === 'yurii_kondratskyi' && !rolesList.includes('lead_dev')) {
-    rolesList = ['lead_dev']
-    await updateDoc(doc(db, USERS_COLLECTION, userDoc.id), {
-      role: 'lead_dev',
-      roles: rolesList
-    })
-  }
+  const rolesList = normalizeUserRoles(userData)
 
   saveSession({
     id: userDoc.id,
@@ -138,6 +134,7 @@ export const loginUser = async (nickname, password) => {
     role: rolesList[0] || 'unranked',
     roles: rolesList,
     extraBadges: userData.extraBadges || [],
+    friends: Array.isArray(userData.friends) ? userData.friends : [],
     title: userData.title || '',
     avatarUrl: userData.avatarUrl || '',
     status: userData.status || '',
@@ -151,6 +148,25 @@ export const loginUser = async (nickname, password) => {
     banReason: userData.banReason || ''
   })
   initCurrentUserSync()
+}
+
+export const addFriendByNick = async (targetNickname) => {
+  if (!currentUser.value?.id || !targetNickname) return
+  const lower = targetNickname.trim().toLowerCase()
+  if (lower === currentUser.value.nickname.toLowerCase()) return
+
+  await updateDoc(doc(db, USERS_COLLECTION, currentUser.value.id), {
+    friends: arrayUnion(lower)
+  })
+}
+
+export const removeFriendByNick = async (targetNickname) => {
+  if (!currentUser.value?.id || !targetNickname) return
+  const lower = targetNickname.trim().toLowerCase()
+
+  await updateDoc(doc(db, USERS_COLLECTION, currentUser.value.id), {
+    friends: arrayRemove(lower)
+  })
 }
 
 export const updateUserStats = async (updates) => {

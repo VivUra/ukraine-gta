@@ -98,18 +98,29 @@
             <Icon icon="mdi:pencil" /> Редагувати профіль
           </button>
 
-          <button
-            v-else
-            type="button"
-            class="btn-play-green-sm"
-            @click="$emit('start-game')"
-          >
-            ♞ Кинути виклик
-          </button>
+          <div v-else class="hero-guest-actions">
+            <button
+              v-if="currentUser"
+              type="button"
+              class="btn-edit-profile"
+              :class="{ 'is-friend-btn': isFriendWithTarget }"
+              @click="toggleFriendStatus"
+            >
+              {{ isFriendWithTarget ? '✓ У друзях' : '+ Додати в друзі' }}
+            </button>
+
+            <button
+              type="button"
+              class="btn-play-green-sm"
+              @click="$emit('start-game')"
+            >
+              ♞ Кинути виклик
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- ВКЛАДКИ ПРОФІЛЮ (ІГРОВІ + ФОРУМНІ) -->
+      <!-- ВКЛАДКИ ПРОФІЛЮ -->
       <nav class="profile-tabs-bar">
         <button
           v-for="tab in tabs"
@@ -131,7 +142,6 @@
     <!-- ==================== 1. ОГЛЯД (CHESS.COM) ==================== -->
     <div v-if="activeTab === 'overview'" class="profile-grid">
       <div class="profile-col-main">
-        <!-- Картки рейтингів -->
         <div class="rating-cards-row">
           <div class="rating-card" @click="activeTab = 'stats'">
             <div class="rc-top">
@@ -197,7 +207,6 @@
           </div>
         </div>
 
-        <!-- Щоденні партії -->
         <div class="panel-box">
           <div class="panel-box-head">
             <h3>Щоденні партії (0)</h3>
@@ -210,7 +219,6 @@
           </div>
         </div>
 
-        <!-- Історія партій -->
         <div class="panel-box">
           <div class="panel-box-head">
             <h3>Історія партій ({{ totalGames }})</h3>
@@ -269,7 +277,7 @@
             <span>Друзі <small>{{ communityFriends.length }}</small></span>
             <button type="button" class="link-xs" @click="activeTab = 'friends'">Усі</button>
           </div>
-          <div class="friends-mini-grid">
+          <div v-if="communityFriends.length > 0" class="friends-mini-grid">
             <div
               v-for="friend in communityFriends.slice(0, 10)"
               :key="friend.id"
@@ -280,9 +288,9 @@
               <img v-if="friend.avatarUrl" :src="friend.avatarUrl" :alt="friend.nickname" />
               <span v-else>{{ friend.nickname.charAt(0).toUpperCase() }}</span>
             </div>
-            <div v-if="communityFriends.length === 0" class="muted-xs">
-              Поки що немає інших гравців
-            </div>
+          </div>
+          <div v-else class="muted-xs">
+            Список друзів порожній
           </div>
         </div>
 
@@ -502,7 +510,7 @@
     <!-- ==================== 6. ДРУЗІ ==================== -->
     <div v-else-if="activeTab === 'friends'" class="panel-box">
       <div class="panel-box-head">
-        <h3>Друзі та гравці спільноти ({{ communityFriends.length }})</h3>
+        <h3>Друзі гравця ({{ communityFriends.length }})</h3>
       </div>
 
       <div class="friends-search-bar">
@@ -510,7 +518,7 @@
         <input
           v-model="friendsSearch"
           type="text"
-          placeholder="Пошук за ім'ям або нікнеймом користувача..."
+          placeholder="Пошук серед друзів або пошук нових гравців за нікнеймом..."
         />
       </div>
 
@@ -530,13 +538,52 @@
             </div>
           </div>
 
-          <button type="button" class="btn-play-green-sm" @click="$emit('start-game')">
-            ♞ Виклик
-          </button>
+          <div class="friend-row-btns">
+            <button
+              v-if="isOwnProfile"
+              type="button"
+              class="btn-edit-profile"
+              @click="removeFriendByNick(fr.nickname)"
+            >
+              Видалити
+            </button>
+            <button type="button" class="btn-play-green-sm" @click="$emit('start-game')">
+              ♞ Виклик
+            </button>
+          </div>
         </div>
 
-        <div v-if="communityFriends.length === 0" class="empty-wall-box">
-          Гравців за вашим запитом не знайдено.
+        <div v-if="communityFriends.length === 0 && !friendsSearch.trim()" class="empty-wall-box">
+          У списку друзів поки що порожньо. Введіть нікнейм гравця у пошук вище або натисніть «+ Додати в друзі» в його профілі!
+        </div>
+      </div>
+
+      <!-- Результати глобального пошуку нових друзів -->
+      <div v-if="searchedGlobalUsers.length > 0" class="friends-full-list global-search-list">
+        <div class="muted-xs">Знайдені гравці на платформі:</div>
+        <div v-for="usr in searchedGlobalUsers" :key="usr.id" class="friend-list-row">
+          <div class="friend-row-left" @click="$emit('open-profile', usr.nickname)">
+            <div class="friend-row-avatar">
+              <img v-if="usr.avatarUrl" :src="usr.avatarUrl" :alt="usr.nickname" />
+              <span v-else>{{ usr.nickname.charAt(0).toUpperCase() }}</span>
+            </div>
+            <div>
+              <div class="friend-nick">
+                {{ usr.nickname }} 🇺🇦
+                <span class="friend-elo-tag">({{ usr.elo || 1200 }})</span>
+              </div>
+              <div class="muted-xs">{{ usr.realName || usr.title || 'Шахіст Chess.ua' }}</div>
+            </div>
+          </div>
+
+          <button
+            v-if="currentUser"
+            type="button"
+            class="btn-play-green-sm"
+            @click="addFriendByNick(usr.nickname)"
+          >
+            + Додати в друзі
+          </button>
         </div>
       </div>
     </div>
@@ -621,7 +668,12 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
-import { currentUser, updateUserProfile } from '../utils/storage.js'
+import {
+  currentUser,
+  updateUserProfile,
+  addFriendByNick,
+  removeFriendByNick
+} from '../utils/storage.js'
 import { getUserRolesList, getRoleLevel, getExtraBadgeInfo } from '../rolesConfig.js'
 import { renderBbCodeHtml } from '../bbcodeParser.js'
 import RichTextEditor from './RichTextEditor.vue'
@@ -687,6 +739,7 @@ const targetUser = computed(() => {
     role: 'unranked',
     roles: ['unranked'],
     extraBadges: [],
+    friends: [],
     title: '',
     realName: '',
     city: 'Україна',
@@ -699,7 +752,6 @@ const targetUser = computed(() => {
   }
 })
 
-// Автоматично підтягуємо аватарку зі старих дописів або стіни, якщо в профілі вона порожня
 const resolvedAvatar = computed(() => {
   if (targetUser.value.avatarUrl) return targetUser.value.avatarUrl
 
@@ -724,7 +776,6 @@ const resolvedAvatar = computed(() => {
   return ''
 })
 
-// Усі видані ролі користувача (відсортовані за рангом)
 const userRoles = computed(() => getUserRolesList(targetUser.value))
 const extraBadges = computed(() =>
   (targetUser.value.extraBadges || []).map((id) => getExtraBadgeInfo(id)).filter(Boolean)
@@ -739,8 +790,22 @@ const isCurrentUserMuted = computed(() =>
   Boolean(currentUser.value?.muteUntil && currentUser.value.muteUntil > Date.now())
 )
 
-// Редагувати профіль і банер може виключно сам власник профілю
 const canEditProfile = computed(() => Boolean(isOwnProfile.value))
+
+const isFriendWithTarget = computed(() => {
+  if (!currentUser.value || isOwnProfile.value) return false
+  const myFriends = Array.isArray(currentUser.value.friends) ? currentUser.value.friends : []
+  return myFriends.includes(targetUser.value.nickname?.toLowerCase())
+})
+
+const toggleFriendStatus = async () => {
+  if (!currentUser.value || isOwnProfile.value) return
+  if (isFriendWithTarget.value) {
+    await removeFriendByNick(targetUser.value.nickname)
+  } else {
+    await addFriendByNick(targetUser.value.nickname)
+  }
+}
 
 const bannerStyle = computed(() => {
   if (targetUser.value.bannerUrl) {
@@ -755,7 +820,6 @@ const bannerStyle = computed(() => {
   }
 })
 
-// Рейтинги
 const rapidElo = computed(() => targetUser.value.elo || 1200)
 const blitzElo = computed(() => Math.max(400, (targetUser.value.elo || 1200) - 55))
 const puzzleElo = computed(() => 1200 + (targetUser.value.puzzlesSolved || 0) * 15)
@@ -769,16 +833,31 @@ const tabs = computed(() => [
   { id: 'games', label: 'Партії' },
   { id: 'stats', label: 'Статистика' },
   { id: 'posts', label: `Публікації (${allUserPosts.value.length})` },
-  { id: 'friends', label: 'Друзі' },
+  { id: 'friends', label: `Друзі (${communityFriends.value.length})` },
   { id: 'awards', label: 'Нагороди' }
 ])
 
+// Тільки реально додані друзі
 const communityFriends = computed(() => {
-  const selfLower = targetUser.value.nickname?.toLowerCase()
+  const friendNicks = Array.isArray(targetUser.value.friends) ? targetUser.value.friends : []
   const q = friendsSearch.value.trim().toLowerCase()
   return allUsersList.value
-    .filter((u) => u.nickname?.toLowerCase() !== selfLower)
+    .filter((u) => friendNicks.includes(u.nickname?.toLowerCase()))
     .filter((u) => !q || u.nickname?.toLowerCase().includes(q) || (u.realName || '').toLowerCase().includes(q))
+})
+
+// Пошук нових гравців для додавання в друзі
+const searchedGlobalUsers = computed(() => {
+  const q = friendsSearch.value.trim().toLowerCase()
+  if (!q) return []
+  const selfLower = currentUser.value?.nickname?.toLowerCase()
+  const myFriends = Array.isArray(currentUser.value?.friends) ? currentUser.value.friends : []
+  return allUsersList.value.filter(
+    (u) =>
+      u.nickname?.toLowerCase() !== selfLower &&
+      !myFriends.includes(u.nickname?.toLowerCase()) &&
+      (u.nickname?.toLowerCase().includes(q) || (u.realName || '').toLowerCase().includes(q))
+  )
 })
 
 const awardsList = computed(() => [
@@ -812,7 +891,6 @@ const awardsList = computed(() => [
   }
 ])
 
-// Модалка редагування профілю
 const isEditModalOpen = ref(false)
 const editForm = reactive({
   realName: '',
@@ -854,7 +932,6 @@ const saveProfileChanges = async () => {
   }, 2500)
 }
 
-// Модалка банера
 const isBannerModalOpen = ref(false)
 const bannerInput = ref('')
 watch(isBannerModalOpen, (opened) => {
@@ -874,7 +951,6 @@ const saveProfileBanner = async () => {
   isBannerModalOpen.value = false
 }
 
-// Стіна профілю
 const userWallPosts = computed(() => {
   const key = targetUser.value.nickname.toLowerCase()
   return profilePosts.value.filter((p) => p.targetNickLower === key)
@@ -911,7 +987,6 @@ const handleSendComment = async (postId) => {
   commentInputs[postId] = ''
 }
 
-// Дописи гравця на форумі
 const allUserPosts = computed(() => {
   const nickLower = targetUser.value.nickname.toLowerCase()
   const list = []
@@ -1186,6 +1261,14 @@ const getPrefixClass = (prefix) => {
   background: #81b64c;
 }
 
+.hero-guest-actions,
+.friend-row-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .btn-edit-profile {
   background: #312e2b;
   color: #e5e7eb;
@@ -1205,6 +1288,11 @@ const getPrefixClass = (prefix) => {
   color: #ffffff;
 }
 
+.is-friend-btn {
+  border-color: #81b64c;
+  color: #a3e635;
+}
+
 .save-toast {
   background: rgba(129, 182, 76, 0.2);
   border: 1px solid #81b64c;
@@ -1215,7 +1303,6 @@ const getPrefixClass = (prefix) => {
   font-weight: 700;
 }
 
-/* ВКЛАДКИ */
 .profile-tabs-bar {
   display: flex;
   background: #1e1d1a;
@@ -1245,7 +1332,6 @@ const getPrefixClass = (prefix) => {
   border-bottom-color: #81b64c;
 }
 
-/* ОГЛЯД CHESS.COM */
 .profile-grid {
   display: grid;
   grid-template-columns: 1fr 285px;
@@ -1849,6 +1935,12 @@ const getPrefixClass = (prefix) => {
   gap: 8px;
 }
 
+.global-search-list {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #312e2b;
+}
+
 .friend-list-row {
   display: flex;
   align-items: center;
@@ -1856,6 +1948,7 @@ const getPrefixClass = (prefix) => {
   background: #1e1d1a;
   padding: 10px 14px;
   border-radius: 7px;
+  gap: 10px;
 }
 
 .friend-row-left {

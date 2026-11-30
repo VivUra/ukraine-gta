@@ -128,6 +128,10 @@ const menuItems = [
   }
 ]
 
+const activeFlyoutItem = computed(() =>
+  menuItems.find((item) => item.id === hoveredMenu.value) || null
+)
+
 const openAuth = (tab = 'login') => {
   authInitialTab.value = tab
   mobileSidebarOpen.value = false
@@ -212,21 +216,6 @@ onUnmounted(() => {
             <span class="link-icon">{{ item.icon }}</span>
             <span class="link-text">{{ item.label }}</span>
           </button>
-
-          <div v-if="hoveredMenu === item.id" class="flyout-panel">
-            <template v-for="(sub, idx) in item.subItems" :key="idx">
-              <div v-if="sub.divider" class="flyout-divider"></div>
-              <button
-                v-else
-                type="button"
-                class="flyout-link"
-                @click="handleItemClick(sub.action)"
-              >
-                <span class="flyout-icon">{{ sub.icon }}</span>
-                <span>{{ sub.label }}</span>
-              </button>
-            </template>
-          </div>
         </div>
 
         <!-- Прямий перехід на Форум у 1 клік -->
@@ -234,6 +223,7 @@ onUnmounted(() => {
           type="button"
           class="sidebar-link forum-direct-btn"
           :class="{ active: activePage === 'forum' }"
+          @mouseenter="hoveredMenu = null"
           @click="handleItemClick(() => emit('open-forum'))"
         >
           <span class="link-icon">🏛️</span>
@@ -245,6 +235,7 @@ onUnmounted(() => {
           v-if="isAdminOrHigher"
           type="button"
           class="sidebar-link moderation-direct-btn"
+          @mouseenter="hoveredMenu = null"
           @click="handleItemClick(() => (showModerationModal = true))"
         >
           <span class="link-icon">🛡️</span>
@@ -253,8 +244,29 @@ onUnmounted(() => {
       </nav>
     </div>
 
+    <!-- Висувна панель на всю висоту справа від сайдбару (як на Chess.com) -->
+    <div v-if="activeFlyoutItem" class="flyout-panel">
+      <div class="flyout-header-title">
+        <span>{{ activeFlyoutItem.icon }}</span>
+        <span>{{ activeFlyoutItem.label }}</span>
+      </div>
+
+      <template v-for="(sub, idx) in activeFlyoutItem.subItems" :key="idx">
+        <div v-if="sub.divider" class="flyout-divider"></div>
+        <button
+          v-else
+          type="button"
+          class="flyout-link"
+          @click="handleItemClick(sub.action)"
+        >
+          <span class="flyout-icon">{{ sub.icon }}</span>
+          <span>{{ sub.label }}</span>
+        </button>
+      </template>
+    </div>
+
     <!-- Нижній блок сайдбару -->
-    <div class="sidebar-bottom">
+    <div class="sidebar-bottom" @mouseenter="hoveredMenu = null">
       <div class="sidebar-search">
         <span class="search-ico">🔍</span>
         <input
@@ -383,7 +395,6 @@ onUnmounted(() => {
   z-index: 120;
   padding: 10px 0 8px;
   user-select: none;
-  overflow-y: auto;
 }
 
 .sidebar-logo {
@@ -428,7 +439,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   background: transparent;
   border: none;
   color: #dad8d6;
@@ -465,43 +476,66 @@ onUnmounted(() => {
   font-size: 16px;
 }
 
+/* Виїзне меню справа на всю висоту екрана (як на Chess.com) */
 .flyout-panel {
   position: fixed;
+  top: 0;
+  bottom: 0;
   left: 175px;
-  min-width: 225px;
+  width: 240px;
   background-color: #1a1917;
-  border: 1px solid #312e2b;
-  border-left: none;
-  border-radius: 0 8px 8px 0;
-  padding: 8px 0;
-  box-shadow: 10px 10px 25px rgba(0, 0, 0, 0.55);
+  border-right: 1px solid #312e2b;
+  padding: 16px 0;
+  box-shadow: 12px 0 30px rgba(0, 0, 0, 0.6);
   z-index: 150;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.flyout-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 18px 14px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #2a2825;
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffffff;
 }
 
 .flyout-link {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 16px;
+  gap: 12px;
+  padding: 11px 18px;
   background: transparent;
   border: none;
-  color: #e5e7eb;
-  font-size: 13.5px;
-  font-weight: 600;
+  color: #dad8d6;
+  font-size: 14px;
+  font-weight: 700;
   text-align: left;
   cursor: pointer;
+  transition: background 0.12s, color 0.12s;
 }
 
 .flyout-link:hover {
   background-color: #262421;
-  color: #81b64c;
+  color: #ffffff;
+}
+
+.flyout-icon {
+  width: 20px;
+  text-align: center;
+  font-size: 16px;
 }
 
 .flyout-divider {
   height: 1px;
   background-color: #2e2c29;
-  margin: 6px 14px;
+  margin: 8px 16px;
 }
 
 .sidebar-bottom {
