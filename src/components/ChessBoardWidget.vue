@@ -30,11 +30,10 @@ const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1']
 const playSoundFile = (fileName) => {
   if (!props.soundEnabled) return
   try {
-    const url = `/sounds/${encodeURIComponent(fileName)}`
-    const snd = new Audio(url)
+    const snd = new Audio(`/sounds/${fileName}`)
     snd.volume = 1
     snd.play().catch((err) => {
-      console.warn('Не вдалося відтворити звук:', url, err)
+      console.warn('Не вдалося відтворити звук:', fileName, err)
     })
   } catch (e) {}
 }
@@ -46,22 +45,22 @@ const playMoveFeedbackSound = (moveObj, resultingFen) => {
     if (checkChess.isCheckmate()) {
       const finalPiece = moveObj.promotion || moveObj.piece
       if (finalPiece === 'r') {
-        playSoundFile('Звук коли турою ставиться мат.mp3')
+        playSoundFile('rook_checkmate.mp3')
       } else {
-        playSoundFile('Звук мату.mp3')
+        playSoundFile('checkmate.mp3')
       }
       return
     }
     if (checkChess.inCheck()) {
-      playSoundFile('Звук шаху.mp3')
+      playSoundFile('check.mp3')
       return
     }
   } catch (e) {}
 
   if (moveObj.captured || moveObj.flags?.includes('c') || moveObj.flags?.includes('e')) {
-    playSoundFile('Звук биття фігури.mp3')
+    playSoundFile('capture.mp3')
   } else {
-    playSoundFile('Звук ходу.mp3')
+    playSoundFile('move.mp3')
   }
 }
 
