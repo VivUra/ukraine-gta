@@ -33,6 +33,7 @@ const emit = defineEmits([
 ])
 
 const hoveredMenu = ref(null)
+const mobileExpandedMenu = ref(null)
 const showAuthModal = ref(false)
 const showModerationModal = ref(false)
 const moderationInitialTab = ref('roles')
@@ -212,6 +213,7 @@ const activeFlyoutItem = computed(() => {
 const openAuth = (tab = 'login') => {
   authInitialTab.value = tab
   mobileSidebarOpen.value = false
+  mobileExpandedMenu.value = null
   hoveredMenu.value = null
   showAuthModal.value = true
 }
@@ -219,12 +221,23 @@ const openAuth = (tab = 'login') => {
 const handleItemClick = (fn) => {
   hoveredMenu.value = null
   mobileSidebarOpen.value = false
+  mobileExpandedMenu.value = null
   if (fn) fn()
+}
+
+// На телефоні відкриває/згортає підрозділи розділу; на ПК переходить по розділу
+const handleSectionClick = (item) => {
+  if (window.innerWidth <= 900 && item.subItems?.length) {
+    mobileExpandedMenu.value = mobileExpandedMenu.value === item.id ? null : item.id
+    return
+  }
+  handleItemClick(item.action)
 }
 
 const handleLogout = () => {
   logoutUser()
   mobileSidebarOpen.value = false
+  mobileExpandedMenu.value = null
 }
 
 const handleGlobalAuthEvent = (e) => {
@@ -243,7 +256,16 @@ onUnmounted(() => {
 <template>
   <!-- Мобільна верхня панель -->
   <div class="mobile-topbar">
-    <button type="button" class="mobile-burger" @click="mobileSidebarOpen = !mobileSidebarOpen">☰</button>
+    <button
+      type="button"
+      class="mobile-burger"
+      @click="
+        mobileSidebarOpen = !mobileSidebarOpen;
+        if (!mobileSidebarOpen) mobileExpandedMenu = null
+      "
+    >
+      ☰
+    </button>
     <a href="/" class="mobile-logo" @click.prevent="handleItemClick(() => emit('open-home'))">
       <span class="pawn-badge">♞</span> Chess<span class="green">.ua</span>
     </a>
@@ -288,13 +310,33 @@ onUnmounted(() => {
                 (item.id === 'train' && activePage === 'analysis') ||
                 (item.id === 'other' && activePage === 'rules') ||
                 (item.id === 'play' && (activePage === 'bots' || activePage === 'online')) ||
-                hoveredMenu === item.id
+                hoveredMenu === item.id ||
+                mobileExpandedMenu === item.id
             }"
-            @click="handleItemClick(item.action)"
+            @click="handleSectionClick(item)"
           >
             <span class="link-icon">{{ item.icon }}</span>
             <span class="link-text">{{ item.label }}</span>
+            <span v-if="item.subItems?.length" class="mobile-accordion-arrow">
+              {{ mobileExpandedMenu === item.id ? '▲' : '▼' }}
+            </span>
           </button>
+
+          <!-- Підрозділи, які відкриваються на телефоні при кліку на розділ -->
+          <div v-if="mobileExpandedMenu === item.id" class="mobile-accordion-list">
+            <template v-for="(sub, idx) in item.subItems" :key="idx">
+              <div v-if="sub.divider" class="mobile-sub-divider"></div>
+              <button
+                v-else
+                type="button"
+                class="mobile-sub-link"
+                @click="handleItemClick(sub.action)"
+              >
+                <span class="mobile-sub-icon">{{ sub.icon }}</span>
+                <span>{{ sub.label }}</span>
+              </button>
+            </template>
+          </div>
         </div>
 
         <!-- Прямий перехід на Форум у 1 клік -->
@@ -309,7 +351,7 @@ onUnmounted(() => {
           <span class="link-text">Форум</span>
         </button>
 
-        <!-- Кнопка «Модерація» з виїзним підменю вправо -->
+        <!-- Кнопка «Модерація» з виїзним підменю вправо / акордеоном на телефоні -->
         <div
           v-if="canModerate"
           class="nav-item-wrap"
@@ -318,12 +360,36 @@ onUnmounted(() => {
           <button
             type="button"
             class="sidebar-link moderation-direct-btn"
-            :class="{ active: hoveredMenu === 'moderation' }"
-            @click="handleItemClick(() => openModerationSection('roles'))"
+            :class="{ active: hoveredMenu === 'moderation' || mobileExpandedMenu === 'moderation' }"
+            @click="
+              handleSectionClick({
+                id: 'moderation',
+                subItems: moderationFlyoutItem.subItems,
+                action: () => openModerationSection('roles')
+              })
+            "
           >
             <span class="link-icon">🛡️</span>
             <span class="link-text">Модерація</span>
+            <span class="mobile-accordion-arrow">
+              {{ mobileExpandedMenu === 'moderation' ? '▲' : '▼' }}
+            </span>
           </button>
+
+          <div v-if="mobileExpandedMenu === 'moderation'" class="mobile-accordion-list">
+            <template v-for="(sub, idx) in moderationFlyoutItem.subItems" :key="idx">
+              <div v-if="sub.divider" class="mobile-sub-divider"></div>
+              <button
+                v-else
+                type="button"
+                class="mobile-sub-link"
+                @click="handleItemClick(sub.action)"
+              >
+                <span class="mobile-sub-icon">{{ sub.icon }}</span>
+                <span>{{ sub.label }}</span>
+              </button>
+            </template>
+          </div>
         </div>
       </nav>
     </div>
@@ -445,7 +511,10 @@ onUnmounted(() => {
   <div
     v-if="mobileSidebarOpen"
     class="sidebar-backdrop"
-    @click="mobileSidebarOpen = false"
+    @click="
+      mobileSidebarOpen = false;
+      mobileExpandedMenu = null
+    "
   ></div>
 
   <!-- Модальні вікна -->
@@ -587,6 +656,17 @@ onUnmounted(() => {
 .sidebar-link.active {
   background-color: #1a1917;
   color: #ffffff;
+}
+
+.mobile-accordion-arrow {
+  display: none;
+  margin-left: auto;
+  font-size: 10px;
+  color: #989795;
+}
+
+.mobile-accordion-list {
+  display: none;
 }
 
 .forum-direct-btn.active {
@@ -983,11 +1063,57 @@ onUnmounted(() => {
   .chess-sidebar {
     transform: translateX(-100%);
     transition: transform 0.22s ease;
-    width: 220px;
+    width: 245px;
+    overflow-y: auto;
   }
 
   .chess-sidebar.mobile-open {
     transform: translateX(0);
+  }
+
+  .mobile-accordion-arrow {
+    display: inline-block;
+  }
+
+  .mobile-accordion-list {
+    display: flex;
+    flex-direction: column;
+    background: #181715;
+    padding: 4px 0;
+    border-top: 1px solid #2a2825;
+    border-bottom: 1px solid #2a2825;
+  }
+
+  .mobile-sub-link {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px 9px 30px;
+    background: transparent;
+    border: none;
+    color: #cfcdc9;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mobile-sub-link:active {
+    background: #262421;
+    color: #ffffff;
+  }
+
+  .mobile-sub-icon {
+    width: 18px;
+    text-align: center;
+    font-size: 14px;
+  }
+
+  .mobile-sub-divider {
+    height: 1px;
+    background: #2b2926;
+    margin: 4px 16px 4px 30px;
   }
 
   .flyout-panel {
