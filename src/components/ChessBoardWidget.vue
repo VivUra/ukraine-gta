@@ -27,17 +27,15 @@ const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1']
 
 // Відтворення 5 звуків із public/sounds/
-const audioCache = {}
 const playSoundFile = (fileName) => {
   if (!props.soundEnabled) return
   try {
     const url = `/sounds/${encodeURIComponent(fileName)}`
-    if (!audioCache[url]) {
-      audioCache[url] = new Audio(url)
-    }
-    const snd = audioCache[url]
-    snd.currentTime = 0
-    snd.play().catch(() => {})
+    const snd = new Audio(url)
+    snd.volume = 1
+    snd.play().catch((err) => {
+      console.warn('Не вдалося відтворити звук:', url, err)
+    })
   } catch (e) {}
 }
 
@@ -338,7 +336,7 @@ onUnmounted(() => {
     <div
       ref="boardEl"
       class="neo-board-grid"
-      @pointerdown.prevent="onBoardPointerDown"
+      @pointerdown="onBoardPointerDown"
       @contextmenu.prevent="emit('editor-right-click', hoverSquare)"
     >
       <div
@@ -571,6 +569,8 @@ onUnmounted(() => {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
+  user-drag: none;
+  -webkit-user-drag: none;
 }
 
 .promotion-backdrop {
