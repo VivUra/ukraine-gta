@@ -16,6 +16,7 @@ import Footer from './components/Footer.vue'
 import Forum from './components/Forum.vue'
 import ClubsView from './components/ClubsView.vue'
 import PlatformRulesView from './components/PlatformRulesView.vue'
+import AnalysisBoardView from './components/AnalysisBoardView.vue'
 import UserProfileView from './components/UserProfileView.vue'
 
 const resolveRouteFromUrl = () => {
@@ -28,6 +29,7 @@ const resolveRouteFromUrl = () => {
   if (path.startsWith('/forum')) return { page: 'forum', nick: '', gameId: '' }
   if (path.startsWith('/clubs')) return { page: 'clubs', nick: '', gameId: '' }
   if (path.startsWith('/rules')) return { page: 'rules', nick: '', gameId: '' }
+  if (path.startsWith('/analysis')) return { page: 'analysis', nick: '', gameId: '' }
   if (path.startsWith('/member/')) {
     return {
       page: 'profile',
@@ -71,9 +73,11 @@ const navigateTo = (page, param = '') => {
           ? '/clubs'
           : page === 'rules'
             ? '/rules'
-            : page === 'bots'
-              ? '/play/bots'
-              : '/'
+            : page === 'analysis'
+              ? '/analysis'
+              : page === 'bots'
+                ? '/play/bots'
+                : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -171,6 +175,7 @@ onUnmounted(() => {
       @open-forum="navigateTo('forum')"
       @open-clubs="navigateTo('clubs')"
       @open-rules="navigateTo('rules')"
+      @open-analysis="navigateTo('analysis')"
       @open-profile="(nick) => navigateTo('profile', nick)"
       @start-game="navigateTo('online')"
       @open-online="navigateTo('online')"
@@ -252,6 +257,11 @@ onUnmounted(() => {
       <!-- Правила платформи (/rules) -->
       <main v-else-if="currentPage === 'rules'" class="app-main">
         <PlatformRulesView />
+      </main>
+
+      <!-- Аналіз партій (/analysis) -->
+      <main v-else-if="currentPage === 'analysis'" class="app-main">
+        <AnalysisBoardView />
       </main>
 
       <Footer
