@@ -4,16 +4,16 @@ import { Chess } from 'chess.js'
 import { Icon } from '@iconify/vue'
 import { currentUser, updateUserProfile } from '../utils/storage.js'
 import { BOT_CATEGORIES, computeBotMove, detectOpening } from '../utils/botEngine.js'
+import ChessBoardWidget from './ChessBoardWidget.vue'
 
 const emit = defineEmits(['open-forum', 'open-profile'])
 
-// Налаштування дошки та гри (1-в-1 як на Chess.com)
 const defaultSettings = {
-  pieceStyle: 'neo', // 'neo' | 'wood' | 'classic' | 'alpha'
-  boardTheme: 'green', // 'green' | 'icy' | 'wood' | 'blue' | 'purple'
-  showCoordinates: 'inside', // 'inside' | 'none'
-  pieceNotation: 'figurine', // 'figurine' | 'letter'
-  moveMethod: 'both', // 'both' | 'click' | 'drag'
+  pieceStyle: 'neo',
+  boardTheme: 'green',
+  showCoordinates: 'inside',
+  pieceNotation: 'figurine',
+  moveMethod: 'both',
   highlightLastMove: true,
   soundEnabled: true,
   showLegalMoves: true
@@ -57,117 +57,22 @@ const PIECE_STYLES = {
 const activeBoardTheme = computed(() => BOARD_THEMES[settings.boardTheme] || BOARD_THEMES.green)
 const previewBoardTheme = computed(() => BOARD_THEMES[draftSettings.boardTheme] || BOARD_THEMES.green)
 
-// Реалістичний звук стуку шахових фігур як на Chess.com (Web Audio API синтез дерева)
-let sharedAudioCtx = null
-const getAudioCtx = () => {
-  if (!sharedAudioCtx) {
-    const Ctx = window.AudioContext || window.webkitAudioContext
-    if (Ctx) sharedAudioCtx = new Ctx()
+const getPieceColors = (color, style = settings.pieceStyle) => {
+  if (style === 'wood') {
+    return color === 'w'
+      ? { fill: '#f3d9b1', shade: '#d4ab74', stroke: '#3d2210', accent: '#3d2210' }
+      : { fill: '#6b3e21', shade: '#4a2914', stroke: '#1f1007', accent: '#d4ab74' }
   }
-  if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') {
-    sharedAudioCtx.resume()
+  if (style === 'alpha') {
+    return color === 'w'
+      ? { fill: '#ffffff', shade: '#e5e7eb', stroke: '#111827', accent: '#111827' }
+      : { fill: '#262626', shade: '#171717', stroke: '#000000', accent: '#f3f4f6' }
   }
-  return sharedAudioCtx
+  return color === 'w'
+    ? { fill: '#f8f8f6', shade: '#d8d8d4', stroke: '#232220', accent: '#232220' }
+    : { fill: '#4e4d4b', shade: '#333230', stroke: '#141413', accent: '#d4d3d0' }
 }
 
-const playWoodTap = (ctx, timeOffset = 0, pitch = 155, gainLevel = 0.45, duration = 0.055) => {
-  const t = ctx.currentTime + timeOffset
-
-  // 1. Низькочастотний корпус удару дерева об дошку
-  const osc = ctx.createOscillator()
-  const oscGain = ctx.createGain()
-  osc.type = 'triangle'
-  osc.frequency.setValueAtTime(pitch, t)
-  osc.frequency.exponentialRampToValueAtTime(52, t + duration)
-
-  oscGain.gain.setValueAtTime(gainLevel, t)
-  oscGain.gain.exponentialRampToValueAtTime(0.001, t + duration)
-
-  osc.connect(oscGain)
-  oscGain.connect(ctx.destination)
-  osc.start(t)
-  osc.stop(t + duration)
-
-  // 2. Короткий клацаючий імпульс контакту фігури
-  const bufferSize = Math.floor(ctx.sampleRate * 0.022)
-  const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
-  const output = noiseBuffer.getChannelData(0)
-  for (let i = 0; i < bufferSize; i++) {
-    output[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25))
-  }
-
-  const whiteNoise = ctx.createBufferSource()
-  whiteNoise.buffer = noiseBuffer
-
-  const filter = ctx.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.setValueAtTime(pitch * 5.2, t)
-  filter.Q.setValueAtTime(2.4, t)
-
-  const noiseGain = ctx.createGain()
-  noiseGain.gain.setValueAtTime(gainLevel * 0.65, t)
-  noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.022)
-
-  whiteNoise.connect(filter)
-  filter.connect(noiseGain)
-  noiseGain.connect(ctx.destination)
-  whiteNoise.start(t)
-}
-
-const playChessSound = (type = 'move') => {
-  if (!settings.soundEnabled) return
-  try {
-    const ctx = getAudioCtx()
-    if (!ctx) return
-
-    if (type === 'move') {
-      // Характерний глухий дерев'яний стук Chess.com
-      playWoodTap(ctx, 0, 165, 0.5, 0.055)
-    } else if (type === 'capture') {
-      // Різкіший удар взяття фігури
-      playWoodTap(ctx, 0, 230, 0.6, 0.045)
-      playWoodTap(ctx, 0.032, 135, 0.55, 0.065)
-    } else if (type === 'castle') {
-      // Подвійний хід короля і тури при рокіруванні
-      playWoodTap(ctx, 0, 165, 0.45, 0.05)
-      playWoodTap(ctx, 0.085, 180, 0.45, 0.05)
-    } else if (type === 'check') {
-      // Стук + короткий тривожний тон шаху
-      playWoodTap(ctx, 0, 190, 0.5, 0.05)
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.setValueAtTime(660, ctx.currentTime + 0.02)
-      osc.frequency.exponentialRampToValueAtTime(520, ctx.currentTime + 0.18)
-      gain.gain.setValueAtTime(0.16, ctx.currentTime + 0.02)
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18)
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.start(ctx.currentTime + 0.02)
-      osc.stop(ctx.currentTime + 0.19)
-    } else if (type === 'start' || type === 'end') {
-      // Фірмовий двотонний сигнал початку / кінця гри Chess.com
-      const notes = type === 'start' ? [440, 587.33] : [587.33, 440]
-      notes.forEach((freq, i) => {
-        const t = ctx.currentTime + i * 0.09
-        const osc = ctx.createOscillator()
-        const gain = ctx.createGain()
-        osc.type = 'triangle'
-        osc.frequency.setValueAtTime(freq, t)
-        gain.gain.setValueAtTime(0.18, t)
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16)
-        osc.connect(gain)
-        gain.connect(ctx.destination)
-        osc.start(t)
-        osc.stop(t + 0.17)
-      })
-    }
-  } catch {
-    // Ігноруємо обмеження автозапуску аудіо
-  }
-}
-
-// Стан вибору бота
 const expandedCategories = reactive({
   novice: true,
   beginner: false,
@@ -181,13 +86,11 @@ const playerSideChoice = ref('w')
 const playerActualColor = ref('w')
 const showParamsPanel = ref(false)
 
-// Стан партії
+const boardWidgetRef = ref(null)
 const gamePhase = ref('setup')
 const chess = new Chess()
 const boardFen = ref(chess.fen())
 const moveHistory = ref([])
-const selectedSquare = ref(null)
-const legalTargets = ref([])
 const lastMove = ref(null)
 const botSpeech = ref(selectedBot.value.phrases.start)
 const isBotThinking = ref(false)
@@ -199,40 +102,6 @@ watch(selectedBot, (bot) => {
   if (gamePhase.value === 'setup') {
     botSpeech.value = bot.phrases.start
   }
-})
-
-const displayRanks = computed(() => {
-  const ranks = ['8', '7', '6', '5', '4', '3', '2', '1']
-  return playerActualColor.value === 'w' ? ranks : [...ranks].reverse()
-})
-
-const displayFiles = computed(() => {
-  const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
-  return playerActualColor.value === 'w' ? files : [...files].reverse()
-})
-
-const boardSquares = computed(() => {
-  void boardFen.value
-  const list = []
-  displayRanks.value.forEach((rank, rIdx) => {
-    displayFiles.value.forEach((file, fIdx) => {
-      const sq = `${file}${rank}`
-      const piece = chess.get(sq)
-      const fileIndex = 'abcdefgh'.indexOf(file)
-      const rankIndex = Number(rank) - 1
-      const isLight = (fileIndex + rankIndex) % 2 === 1
-      list.push({
-        sq,
-        rank,
-        file,
-        rIdx,
-        fIdx,
-        isLight,
-        piece
-      })
-    })
-  })
-  return list
 })
 
 const capturedStats = computed(() => {
@@ -273,6 +142,16 @@ const capturedStats = computed(() => {
 
 const openingTitle = computed(() => detectOpening(moveHistory.value))
 
+const formatSan = (san) => {
+  if (!san || settings.pieceNotation === 'letter') return san
+  return san
+    .replace(/^K/, '♔')
+    .replace(/^Q/, '♕')
+    .replace(/^R/, '♖')
+    .replace(/^B/, '♗')
+    .replace(/^N/, '♘')
+}
+
 const movePairs = computed(() => {
   const pairs = []
   for (let i = 0; i < moveHistory.value.length; i += 2) {
@@ -285,45 +164,15 @@ const movePairs = computed(() => {
   return pairs
 })
 
-const formatSan = (san) => {
-  if (!san || settings.pieceNotation === 'letter') return san
-  return san
-    .replace(/^K/, '♔')
-    .replace(/^Q/, '♕')
-    .replace(/^R/, '♖')
-    .replace(/^B/, '♗')
-    .replace(/^N/, '♘')
-}
-
 const MINI_GLYPHS = {
   w: { q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
   b: { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
-}
-
-// Кольори заливки фігур залежно від обраного стилю (Neo / Дерево / Класика / Альфа)
-const getPieceColors = (color, style = settings.pieceStyle) => {
-  if (style === 'wood') {
-    return color === 'w'
-      ? { fill: '#f3d9b1', shade: '#d4ab74', stroke: '#3d2210', accent: '#3d2210' }
-      : { fill: '#6b3e21', shade: '#4a2914', stroke: '#1f1007', accent: '#d4ab74' }
-  }
-  if (style === 'alpha') {
-    return color === 'w'
-      ? { fill: '#ffffff', shade: '#e5e7eb', stroke: '#111827', accent: '#111827' }
-      : { fill: '#262626', shade: '#171717', stroke: '#000000', accent: '#f3f4f6' }
-  }
-  // За замовчуванням: Neo (як на фото з Chess.com)
-  return color === 'w'
-    ? { fill: '#f8f8f6', shade: '#d8d8d4', stroke: '#232220', accent: '#232220' }
-    : { fill: '#4e4d4b', shade: '#333230', stroke: '#141413', accent: '#d4d3d0' }
 }
 
 const startGame = () => {
   chess.reset()
   boardFen.value = chess.fen()
   moveHistory.value = []
-  selectedSquare.value = null
-  legalTargets.value = []
   lastMove.value = null
   hintMove.value = null
   gameResultTitle.value = ''
@@ -337,7 +186,7 @@ const startGame = () => {
 
   gamePhase.value = 'playing'
   botSpeech.value = selectedBot.value.phrases.start
-  playChessSound('start')
+  boardWidgetRef.value?.playSoundFile('Звук ходу.mp3')
 
   if (playerActualColor.value === 'b') {
     triggerBotTurn()
@@ -348,7 +197,6 @@ const finishGameCheck = async () => {
   if (!chess.isGameOver()) return false
 
   gamePhase.value = 'finished'
-  playChessSound('end')
 
   let playerWon = false
   let isDraw = false
@@ -390,96 +238,47 @@ const triggerBotTurn = () => {
     if (!moveObj) return
 
     const executed = chess.move(moveObj)
-    boardFen.value = chess.fen()
+    const nextFen = chess.fen()
+    boardFen.value = nextFen
     moveHistory.value = chess.history()
     lastMove.value = { from: executed.from, to: executed.to }
     hintMove.value = null
 
+    boardWidgetRef.value?.playMoveFeedbackSound(executed, nextFen)
+
     if (chess.inCheck()) {
-      playChessSound('check')
       botSpeech.value = selectedBot.value.phrases.check
-    } else if (executed.flags.includes('k') || executed.flags.includes('q')) {
-      playChessSound('castle')
     } else if (executed.captured) {
-      playChessSound('capture')
       botSpeech.value = selectedBot.value.phrases.botCapture
-    } else {
-      playChessSound('move')
     }
 
     await finishGameCheck()
   }, 420)
 }
 
-const tryExecutePlayerMove = async (from, to) => {
-  if (gamePhase.value !== 'playing' || isBotThinking.value) return false
-  if (chess.turn() !== playerActualColor.value) return false
+const handleBoardMove = async ({ from, to, promotion }) => {
+  if (gamePhase.value !== 'playing' || isBotThinking.value) return
+  if (chess.turn() !== playerActualColor.value) return
 
-  const move = chess.move({ from, to, promotion: 'q' })
-  if (!move) return false
+  const move = chess.move({ from, to, promotion: promotion || 'q' })
+  if (!move) return
 
-  boardFen.value = chess.fen()
+  const nextFen = chess.fen()
+  boardFen.value = nextFen
   moveHistory.value = chess.history()
   lastMove.value = { from: move.from, to: move.to }
-  selectedSquare.value = null
-  legalTargets.value = []
   hintMove.value = null
 
-  if (chess.inCheck()) {
-    playChessSound('check')
-  } else if (move.flags.includes('k') || move.flags.includes('q')) {
-    playChessSound('castle')
-  } else if (move.captured) {
-    playChessSound('capture')
+  boardWidgetRef.value?.playMoveFeedbackSound(move, nextFen)
+
+  if (move.captured) {
     botSpeech.value = selectedBot.value.phrases.capture
-  } else {
-    playChessSound('move')
   }
 
   const ended = await finishGameCheck()
   if (!ended) {
     triggerBotTurn()
   }
-  return true
-}
-
-const handleSquareClick = async (sq) => {
-  if (settings.moveMethod === 'drag') return
-  if (gamePhase.value !== 'playing' || isBotThinking.value) return
-  if (chess.turn() !== playerActualColor.value) return
-
-  if (selectedSquare.value && legalTargets.value.includes(sq)) {
-    await tryExecutePlayerMove(selectedSquare.value, sq)
-    return
-  }
-
-  const piece = chess.get(sq)
-  if (piece && piece.color === playerActualColor.value) {
-    selectedSquare.value = sq
-    const moves = chess.moves({ square: sq, verbose: true })
-    legalTargets.value = moves.map((m) => m.to)
-  } else {
-    selectedSquare.value = null
-    legalTargets.value = []
-  }
-}
-
-const draggedFrom = ref(null)
-const handleDragStart = (sq) => {
-  if (settings.moveMethod === 'click') return
-  const piece = chess.get(sq)
-  if (piece && piece.color === playerActualColor.value && gamePhase.value === 'playing') {
-    draggedFrom.value = sq
-    selectedSquare.value = sq
-    legalTargets.value = chess.moves({ square: sq, verbose: true }).map((m) => m.to)
-  }
-}
-
-const handleDrop = async (targetSq) => {
-  if (!draggedFrom.value) return
-  const from = draggedFrom.value
-  draggedFrom.value = null
-  await tryExecutePlayerMove(from, targetSq)
 }
 
 const undoLastMove = () => {
@@ -489,10 +288,8 @@ const undoLastMove = () => {
   boardFen.value = chess.fen()
   moveHistory.value = chess.history()
   lastMove.value = null
-  selectedSquare.value = null
-  legalTargets.value = []
   hintMove.value = null
-  playChessSound('move')
+  boardWidgetRef.value?.playSoundFile('Звук ходу.mp3')
 }
 
 const showHint = () => {
@@ -510,7 +307,7 @@ const resignGame = async () => {
   gameResultTitle.value = 'Ви здалися'
   gameResultSubtitle.value = `${selectedBot.value.name} здобув перемогу`
   botSpeech.value = selectedBot.value.phrases.win
-  playChessSound('end')
+  boardWidgetRef.value?.playSoundFile('Звук мату.mp3')
 
   if (currentUser.value) {
     await updateUserProfile({
@@ -525,8 +322,6 @@ const resetToBotSelect = () => {
   boardFen.value = chess.fen()
   moveHistory.value = []
   lastMove.value = null
-  selectedSquare.value = null
-  legalTargets.value = []
   hintMove.value = null
   gamePhase.value = 'setup'
   botSpeech.value = selectedBot.value.phrases.start
@@ -538,7 +333,6 @@ const resetToBotSelect = () => {
     <div class="arena-layout">
       <!-- ==================== ЛІВА ЧАСТИНА: ДОШКА + ПРОФІЛІ ==================== -->
       <div class="board-column">
-        <!-- Верхня плашка: Бот -->
         <div class="player-strip">
           <div class="player-strip-left">
             <div class="strip-avatar" :style="{ background: selectedBot.bg }">
@@ -579,226 +373,27 @@ const resetToBotSelect = () => {
           </button>
         </div>
 
-        <!-- САМА ШАХІВНИЦЯ 8x8 -->
+        <!-- ЄДИНА ДОШКА CHESS.COM NEO З DRAG & DROP, ЧЕРВОНИМ ШАХОМ ТА ВИБОРОМ ПЕРЕТВОРЕННЯ -->
         <div class="board-wrapper">
-          <div class="chess-board-grid">
-            <div
-              v-for="cell in boardSquares"
-              :key="cell.sq"
-              class="board-square"
-              :style="{
-                backgroundColor: cell.isLight ? activeBoardTheme.light : activeBoardTheme.dark
-              }"
-              :class="{
-                'is-selected': selectedSquare === cell.sq,
-                'is-last-move':
-                  settings.highlightLastMove &&
-                  lastMove &&
-                  (lastMove.from === cell.sq || lastMove.to === cell.sq),
-                'is-hint': hintMove && (hintMove.from === cell.sq || hintMove.to === cell.sq)
-              }"
-              @click="handleSquareClick(cell.sq)"
-              @dragover.prevent
-              @drop.prevent="handleDrop(cell.sq)"
-            >
-              <!-- Координати всередині клітинок -->
-              <span
-                v-if="settings.showCoordinates === 'inside' && cell.fIdx === 0"
-                class="coord-rank"
-                :style="{ color: cell.isLight ? activeBoardTheme.dark : activeBoardTheme.light }"
-              >
-                {{ cell.rank }}
-              </span>
-              <span
-                v-if="settings.showCoordinates === 'inside' && cell.rIdx === 7"
-                class="coord-file"
-                :style="{ color: cell.isLight ? activeBoardTheme.dark : activeBoardTheme.light }"
-              >
-                {{ cell.file }}
-              </span>
+          <ChessBoardWidget
+            ref="boardWidgetRef"
+            :fen="boardFen"
+            :orientation="playerActualColor"
+            :interactive="gamePhase === 'playing' && !isBotThinking"
+            :allowed-color="playerActualColor"
+            :last-move="lastMove ? [lastMove.from, lastMove.to] : []"
+            :hint-move="hintMove ? [hintMove.from, hintMove.to] : []"
+            :sound-enabled="settings.soundEnabled"
+            :light-color="activeBoardTheme.light"
+            :dark-color="activeBoardTheme.dark"
+            :piece-style="settings.pieceStyle"
+            :show-coordinates="settings.showCoordinates"
+            :move-method="settings.moveMethod"
+            :highlight-last-move="settings.highlightLastMove"
+            :show-legal-moves="settings.showLegalMoves"
+            @move="handleBoardMove"
+          />
 
-              <!-- Крапка можливого ходу -->
-              <span
-                v-if="settings.showLegalMoves && legalTargets.includes(cell.sq)"
-                class="legal-dot"
-                :class="{ 'legal-capture': Boolean(cell.piece) }"
-              ></span>
-
-              <!-- ВЕКТОРНІ SVG-ФІГУРИ СТИЛЮ NEO (1-в-1 ЯК НА ФОТО CHESS.COM) -->
-              <div
-                v-if="cell.piece"
-                class="piece-svg-wrap"
-                :draggable="cell.piece.color === playerActualColor && gamePhase === 'playing'"
-                @dragstart="handleDragStart(cell.sq)"
-              >
-                <svg viewBox="0 0 45 45" class="neo-piece-svg">
-                  <!-- ПІШАК (p) -->
-                  <g
-                    v-if="cell.piece.type === 'p'"
-                    :fill="getPieceColors(cell.piece.color).fill"
-                    :stroke="getPieceColors(cell.piece.color).stroke"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M 22.5,9 C 19.5,9 17,11.5 17,14.5 C 17,16.5 18.1,18.3 19.8,19.2 C 17.6,20.5 16.2,22.9 16.2,25.6 C 16.2,27.5 17,29.2 18.3,30.4 C 14.5,31.9 12,35.4 12,39.5 L 33,39.5 C 33,35.4 30.5,31.9 26.7,30.4 C 28,29.2 28.8,27.5 28.8,25.6 C 28.8,22.9 27.4,20.5 25.2,19.2 C 26.9,18.3 28,16.5 28,14.5 C 28,11.5 25.5,9 22.5,9 z"
-                    />
-                    <path
-                      :fill="getPieceColors(cell.piece.color).shade"
-                      stroke="none"
-                      d="M 23.5,9.2 C 25.8,9.8 27.4,12 27.4,14.5 C 27.4,16.4 26.3,18.1 24.7,19 C 26.8,20.4 28.1,22.8 28.1,25.5 C 28.1,27.4 27.3,29 26.1,30.2 C 29.7,31.7 32.1,35 32.3,38.8 L 26,38.8 C 25.8,34.5 24.5,24 23.5,9.2 z"
-                    />
-                    <path
-                      fill="none"
-                      d="M 22.5,9 C 19.5,9 17,11.5 17,14.5 C 17,16.5 18.1,18.3 19.8,19.2 C 17.6,20.5 16.2,22.9 16.2,25.6 C 16.2,27.5 17,29.2 18.3,30.4 C 14.5,31.9 12,35.4 12,39.5 L 33,39.5 C 33,35.4 30.5,31.9 26.7,30.4 C 28,29.2 28.8,27.5 28.8,25.6 C 28.8,22.9 27.4,20.5 25.2,19.2 C 26.9,18.3 28,16.5 28,14.5 C 28,11.5 25.5,9 22.5,9 z"
-                    />
-                  </g>
-
-                  <!-- ТУРА (r) -->
-                  <g
-                    v-else-if="cell.piece.type === 'r'"
-                    :fill="getPieceColors(cell.piece.color).fill"
-                    :stroke="getPieceColors(cell.piece.color).stroke"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z" />
-                    <path d="M 12,36 L 12,32 L 33,32 L 33,36 L 12,36 z" />
-                    <path d="M 11,14 L 11,9 L 15,9 L 15,11 L 20,11 L 20,9 L 25,9 L 25,11 L 30,11 L 30,9 L 34,9 L 34,14" />
-                    <path d="M 34,14 L 31,17 L 14,17 L 11,14" />
-                    <path d="M 31,17 L 31,29.5 L 14,29.5 L 14,17" />
-                    <path d="M 31,29.5 L 32.5,32 L 12.5,32 L 14,29.5" />
-                    <path
-                      :fill="getPieceColors(cell.piece.color).shade"
-                      stroke="none"
-                      d="M 26,17.5 L 30.2,17.5 L 30.2,29 L 26,29 z"
-                    />
-                    <path fill="none" d="M 11,14 L 34,14" />
-                  </g>
-
-                  <!-- КІНЬ (n) -->
-                  <g
-                    v-else-if="cell.piece.type === 'n'"
-                    :fill="getPieceColors(cell.piece.color).fill"
-                    :stroke="getPieceColors(cell.piece.color).stroke"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M 22,10 C 32.5,11 38.5,18 38,39 L 15,39 C 15,30 25,32.5 23,18"
-                    />
-                    <path
-                      d="M 24,18 C 24.38,20.91 18.45,25.37 16,27 C 13,29 13.18,31.34 11,31 C 9.958,30.06 12.41,27.96 11,28 C 10,28 11.19,29.23 10,30 C 9,30 5.997,31 6,26 C 6,24 12,14 12,14 C 12,14 13.89,12.1 14,10.5 C 13.27,9.506 13.5,8.5 13.5,7.5 C 14.5,6.5 16.5,10 16.5,10 L 18.5,10 C 18.5,10 19.28,8.008 21,7 C 22,7 22,10 22,10"
-                    />
-                    <path
-                      :fill="getPieceColors(cell.piece.color).shade"
-                      stroke="none"
-                      d="M 27,12 C 33.5,15.5 37,22.5 37.2,38.2 L 31.5,38.2 C 31.5,24 28.5,16.5 24,12.5 z"
-                    />
-                    <circle
-                      cx="15"
-                      cy="14.5"
-                      r="1.1"
-                      :fill="getPieceColors(cell.piece.color).accent"
-                      stroke="none"
-                    />
-                    <path
-                      d="M 9.5,25.5 A 0.5,1.5 30 1 1 8.5,25.5 A 0.5,1.5 30 1 1 9.5,25.5 z"
-                      :fill="getPieceColors(cell.piece.color).accent"
-                      stroke="none"
-                    />
-                  </g>
-
-                  <!-- СЛОН (b) -->
-                  <g
-                    v-else-if="cell.piece.type === 'b'"
-                    :fill="getPieceColors(cell.piece.color).fill"
-                    :stroke="getPieceColors(cell.piece.color).stroke"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <g :fill="getPieceColors(cell.piece.color).fill">
-                      <path
-                        d="M 9,36 C 12.39,35.03 19.11,36.43 22.5,34 C 25.89,36.43 32.61,35.03 36,36 C 36,36 37.65,36.54 39,38 C 38.32,38.97 37.35,38.99 36,38.5 C 32.61,37.53 25.89,38.96 22.5,37.5 C 19.11,38.96 12.39,37.53 9,38.5 C 7.646,38.99 6.677,38.97 6,38 C 7.354,36.06 9,36 9,36 z"
-                      />
-                      <path
-                        d="M 15,32 C 17.5,34.5 27.5,34.5 30,32 C 30.5,30.5 30,30 30,30 C 30,27.5 27.5,26 27.5,26 C 33,24.5 33.5,14.5 22.5,10.5 C 11.5,14.5 12,24.5 17.5,26 C 17.5,26 15,27.5 15,30 C 15,30 14.5,30.5 15,32 z"
-                      />
-                      <circle cx="22.5" cy="8" r="2.5" />
-                    </g>
-                    <path
-                      :fill="getPieceColors(cell.piece.color).shade"
-                      stroke="none"
-                      d="M 23.5,11.5 C 31,15 31.5,23.5 26.8,25.5 C 26.8,25.5 29.2,27 29.2,29.5 L 24.5,29.5 C 24.5,22 24.2,16 23.5,11.5 z"
-                    />
-                    <path
-                      fill="none"
-                      :stroke="getPieceColors(cell.piece.color).accent"
-                      stroke-width="1.6"
-                      d="M 17.5,26 L 27.5,26 M 15,30 L 30,30 M 22.5,15.5 L 22.5,20.5 M 20,18 L 25,18"
-                    />
-                  </g>
-
-                  <!-- ФЕРЗЬ (q) -->
-                  <g
-                    v-else-if="cell.piece.type === 'q'"
-                    :fill="getPieceColors(cell.piece.color).fill"
-                    :stroke="getPieceColors(cell.piece.color).stroke"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <circle cx="6" cy="12" r="2.2" />
-                    <circle cx="14" cy="9" r="2.2" />
-                    <circle cx="22.5" cy="8" r="2.2" />
-                    <circle cx="31" cy="9" r="2.2" />
-                    <circle cx="39" cy="12" r="2.2" />
-                    <path
-                      d="M 9,26 C 17.5,24.5 30,24.5 36,26 L 38.5,13.5 L 31,25 L 30.7,10.9 L 25.5,24.5 L 22.5,10 L 19.5,24.5 L 14.3,10.9 L 14,25 L 6.5,13.5 L 9,26 z"
-                    />
-                    <path
-                      d="M 9,26 C 9,28 10.5,28 11.5,30 C 12.5,31.5 12.5,31 12,33.5 C 10.5,34.5 10.5,36 10.5,36 C 9,37.5 11,38.5 11,38.5 C 17.5,39.5 27.5,39.5 34,38.5 C 34,38.5 35.5,37.5 34,36 C 34,36 34.5,34.5 33,33.5 C 32.5,31 32.5,31.5 33.5,30 C 34.5,28 36,28 36,26 C 27.5,24.5 17.5,24.5 9,26 z"
-                    />
-                    <path
-                      fill="none"
-                      :stroke="getPieceColors(cell.piece.color).accent"
-                      d="M 11.5,30 C 15,29 30,29 33.5,30 M 12,33.5 C 18,32.5 27,32.5 33,33.5"
-                    />
-                  </g>
-
-                  <!-- КОРОЛЬ (k) -->
-                  <g
-                    v-else-if="cell.piece.type === 'k'"
-                    :fill="getPieceColors(cell.piece.color).fill"
-                    :stroke="getPieceColors(cell.piece.color).stroke"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M 22.5,11.63 L 22.5,6" fill="none" />
-                    <path d="M 20,8 L 25,8" fill="none" />
-                    <path
-                      d="M 22.5,25 C 22.5,25 27,17.5 25.5,14.5 C 25.5,14.5 24.5,12 22.5,12 C 20.5,12 19.5,14.5 19.5,14.5 C 18,17.5 22.5,25 22.5,25"
-                    />
-                    <path
-                      d="M 11.5,37 C 17,40.5 27,40.5 32.5,37 L 32.5,30 C 32.5,30 41.5,25.5 38.5,19.5 C 34.5,13 25,16 22.5,23.5 L 22.5,27 L 22.5,23.5 C 19,16 9.5,13 6.5,19.5 C 3.5,25.5 11.5,29.5 11.5,29.5 L 11.5,37 z"
-                    />
-                    <path
-                      fill="none"
-                      :stroke="getPieceColors(cell.piece.color).accent"
-                      d="M 11.5,30 C 17,27 27,27 32.5,30 M 11.5,33.5 C 17,30.5 27,30.5 32.5,33.5 M 11.5,37 C 17,34 27,34 32.5,37"
-                    />
-                  </g>
-                </svg>
-              </div>
-            </div>
-          </div>
-
-          <!-- Оверлей завершення партії -->
           <div v-if="gamePhase === 'finished'" class="game-over-overlay">
             <div class="game-over-card">
               <div class="go-trophy">🏆</div>
@@ -816,7 +411,6 @@ const resetToBotSelect = () => {
           </div>
         </div>
 
-        <!-- Нижня плашка: Гравець -->
         <div class="player-strip">
           <div class="player-strip-left">
             <div class="strip-avatar user-ava">
@@ -849,14 +443,13 @@ const resetToBotSelect = () => {
         </div>
       </div>
 
-      <!-- ==================== ПРАВА ПАНЕЛЬ (ВИБІР БОТІВ / ПРОЦЕС ПАРТІЇ) ==================== -->
+      <!-- ==================== ПРАВА ПАНЕЛЬ ==================== -->
       <aside class="sidebar-panel">
         <div class="panel-header">
           <span class="panel-header-ico">🤖</span>
           <h2>Грати в ботами</h2>
         </div>
 
-        <!-- РЕЖИМ 1: ВИБІР БОТА -->
         <template v-if="gamePhase === 'setup'">
           <div class="selected-bot-showcase">
             <div class="speech-bubble">{{ botSpeech }}</div>
@@ -874,11 +467,7 @@ const resetToBotSelect = () => {
           </div>
 
           <div class="bots-accordion">
-            <div
-              v-for="cat in BOT_CATEGORIES"
-              :key="cat.id"
-              class="bot-cat-block"
-            >
+            <div v-for="cat in BOT_CATEGORIES" :key="cat.id" class="bot-cat-block">
               <button
                 type="button"
                 class="bot-cat-header"
@@ -953,7 +542,6 @@ const resetToBotSelect = () => {
           </div>
         </template>
 
-        <!-- РЕЖИМ 2: ПАРТІЯ ТРИВАЄ -->
         <template v-else>
           <div class="active-bot-chat">
             <div class="chat-bot-ava" :style="{ background: selectedBot.bg }">
@@ -1039,7 +627,7 @@ const resetToBotSelect = () => {
       </aside>
     </div>
 
-    <!-- ==================== МОДАЛЬНЕ ВІКНО НАЛАШТУВАНЬ ==================== -->
+    <!-- МОДАЛКА НАЛАШТУВАНЬ -->
     <div v-if="isSettingsOpen" class="settings-overlay" @click.self="isSettingsOpen = false">
       <div class="settings-modal">
         <div class="settings-head">
@@ -1047,7 +635,6 @@ const resetToBotSelect = () => {
           <button type="button" class="close-x" @click="isSettingsOpen = false">✕</button>
         </div>
 
-        <!-- Прев'ю дошки з SVG-фігурами -->
         <div class="settings-preview-board">
           <div
             v-for="idx in 16"
@@ -1067,9 +654,7 @@ const resetToBotSelect = () => {
                 :stroke="getPieceColors('b', draftSettings.pieceStyle).stroke"
                 stroke-width="1.6"
               >
-                <path
-                  d="M 22.5,9 C 19.5,9 17,11.5 17,14.5 C 17,16.5 18.1,18.3 19.8,19.2 C 17.6,20.5 16.2,22.9 16.2,25.6 C 16.2,27.5 17,29.2 18.3,30.4 C 14.5,31.9 12,35.4 12,39.5 L 33,39.5 C 33,35.4 30.5,31.9 26.7,30.4 C 28,29.2 28.8,27.5 28.8,25.6 C 28.8,22.9 27.4,20.5 25.2,19.2 C 26.9,18.3 28,16.5 28,14.5 C 28,11.5 25.5,9 22.5,9 z"
-                />
+                <path d="M 22.5,9 C 19.5,9 17,11.5 17,14.5 C 17,16.5 18.1,18.3 19.8,19.2 C 17.6,20.5 16.2,22.9 16.2,25.6 C 16.2,27.5 17,29.2 18.3,30.4 C 14.5,31.9 12,35.4 12,39.5 L 33,39.5 C 33,35.4 30.5,31.9 26.7,30.4 C 28,29.2 28.8,27.5 28.8,25.6 C 28.8,22.9 27.4,20.5 25.2,19.2 C 26.9,18.3 28,16.5 28,14.5 C 28,11.5 25.5,9 22.5,9 z" />
               </g>
               <g
                 v-else
@@ -1285,102 +870,6 @@ const resetToBotSelect = () => {
   position: relative;
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 6px;
-  overflow: hidden;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-}
-
-.chess-board-grid {
-  width: 100%;
-  height: 100%;
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  grid-template-rows: repeat(8, 1fr);
-  user-select: none;
-}
-
-.board-square {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.board-square.is-selected::after,
-.board-square.is-last-move::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgba(245, 246, 130, 0.65);
-  pointer-events: none;
-}
-
-.board-square.is-hint::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgba(129, 182, 76, 0.65);
-  pointer-events: none;
-}
-
-.coord-rank {
-  position: absolute;
-  top: 3px;
-  left: 4px;
-  font-size: 11px;
-  font-weight: 800;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.coord-file {
-  position: absolute;
-  bottom: 2px;
-  right: 4px;
-  font-size: 11px;
-  font-weight: 800;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.legal-dot {
-  width: 28%;
-  height: 28%;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.22);
-  z-index: 3;
-  pointer-events: none;
-}
-
-.legal-dot.legal-capture {
-  width: 86%;
-  height: 86%;
-  background: transparent;
-  border: 5px solid rgba(0, 0, 0, 0.22);
-}
-
-/* ВЕКТОРНІ SVG ФІГУРИ СТИЛЮ NEO */
-.piece-svg-wrap {
-  width: 88%;
-  height: 88%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 4;
-  cursor: grab;
-  transition: transform 0.1s ease;
-}
-
-.piece-svg-wrap:active {
-  cursor: grabbing;
-  transform: scale(1.07);
-}
-
-.neo-piece-svg {
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
 }
 
 .game-over-overlay {
@@ -1426,7 +915,6 @@ const resetToBotSelect = () => {
   gap: 8px;
 }
 
-/* ПРАВА ПАНЕЛЬ БОТІВ */
 .sidebar-panel {
   background: #211f1c;
   border: 1px solid #312e2b;
@@ -1818,7 +1306,6 @@ const resetToBotSelect = () => {
   cursor: not-allowed;
 }
 
-/* МОДАЛКА НАЛАШТУВАНЬ */
 .settings-overlay {
   position: fixed;
   inset: 0;

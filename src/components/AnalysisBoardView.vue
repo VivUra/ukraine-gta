@@ -5,26 +5,37 @@
         <div class="analysis-topbar">
           <div>
             <h1>🔍 Аналіз партій та позицій</h1>
-            <p>Досліджуйте варіанти, розставляйте власні позиції та оцінюйте перевагу сторін</p>
+            <p>Перетягуйте або клікайте фігури, досліджуйте варіанти та оцінюйте позицію</p>
           </div>
   
-          <div class="mode-switcher">
+          <div class="topbar-right-controls">
             <button
               type="button"
-              class="mode-btn"
-              :class="{ active: boardMode === 'play' }"
-              @click="switchMode('play')"
+              class="sound-toggle-btn"
+              :title="soundEnabled ? 'Вимкнути звук' : 'Увімкнути звук'"
+              @click="soundEnabled = !soundEnabled"
             >
-              ♟️ Аналіз ходів
+              {{ soundEnabled ? '🔊 Звук увімк.' : '🔇 Без звуку' }}
             </button>
-            <button
-              type="button"
-              class="mode-btn"
-              :class="{ active: boardMode === 'editor' }"
-              @click="switchMode('editor')"
-            >
-              🛠️ Редактор дошки
-            </button>
+  
+            <div class="mode-switcher">
+              <button
+                type="button"
+                class="mode-btn"
+                :class="{ active: boardMode === 'play' }"
+                @click="switchMode('play')"
+              >
+                ♟️ Аналіз ходів
+              </button>
+              <button
+                type="button"
+                class="mode-btn"
+                :class="{ active: boardMode === 'editor' }"
+                @click="switchMode('editor')"
+              >
+                🛠️ Редактор дошки
+              </button>
+            </div>
           </div>
         </div>
   
@@ -33,16 +44,10 @@
           <!-- ШКАЛА ОЦІНКИ ПОЗИЦІЇ -->
           <div class="eval-bar-wrapper" :title="`Оцінка позиції: ${evalDisplayText}`">
             <div class="eval-bar-outer" :class="{ flipped: isFlipped }">
-              <div
-                class="eval-bar-black"
-                :style="{ height: `${blackBarPercent}%` }"
-              >
+              <div class="eval-bar-black" :style="{ height: `${blackBarPercent}%` }">
                 <span v-if="evalScore < 0" class="eval-num top">{{ evalDisplayText }}</span>
               </div>
-              <div
-                class="eval-bar-white"
-                :style="{ height: `${whiteBarPercent}%` }"
-              >
+              <div class="eval-bar-white" :style="{ height: `${whiteBarPercent}%` }">
                 <span v-if="evalScore >= 0" class="eval-num bottom">{{ evalDisplayText }}</span>
               </div>
               <div class="eval-midline"></div>
@@ -59,41 +64,20 @@
               </span>
             </div>
   
-            <div class="chessboard-grid">
-              <div
-                v-for="cell in renderedSquares"
-                :key="cell.sq"
-                class="board-square"
-                :class="[
-                  cell.isLight ? 'light' : 'dark',
-                  {
-                    selected: selectedSquare === cell.sq,
-                    'last-move': lastMoveSquares.includes(cell.sq),
-                    'legal-target': legalTargets.includes(cell.sq) && !cell.piece,
-                    'legal-capture': legalTargets.includes(cell.sq) && cell.piece,
-                    'king-check': checkedKingSquare === cell.sq
-                  }
-                ]"
-                @click="handleSquareClick(cell.sq)"
-                @contextmenu.prevent="handleRightClickSquare(cell.sq)"
-              >
-                <!-- Координати -->
-                <span v-if="cell.showRank" class="coord-rank">{{ cell.rankLabel }}</span>
-                <span v-if="cell.showFile" class="coord-file">{{ cell.fileLabel }}</span>
-  
-                <!-- Індикатор доступного ходу -->
-                <span v-if="legalTargets.includes(cell.sq) && !cell.piece" class="move-dot"></span>
-  
-                <!-- Фігура -->
-                <span
-                  v-if="cell.piece"
-                  class="chess-piece"
-                  :class="cell.piece.color === 'w' ? 'piece-white' : 'piece-black'"
-                >
-                  {{ PIECE_SYMBOLS[cell.piece.color + cell.piece.type] }}
-                </span>
-              </div>
-            </div>
+            <ChessBoardWidget
+              ref="boardWidgetRef"
+              :fen="fenInput"
+              :orientation="isFlipped ? 'b' : 'w'"
+              :interactive="true"
+              :allowed-color="'both'"
+              :last-move="lastMoveSquares"
+              :editor-mode="boardMode === 'editor'"
+              :editor-tool="editorTool"
+              :sound-enabled="soundEnabled"
+              @move="handleBoardMove"
+              @editor-action="handleEditorSquareClick"
+              @editor-right-click="handleRightClickSquare"
+            />
   
             <div class="board-player-strip">
               <span>{{ isFlipped ? '♚ Чорні' : '♔ Білі' }}</span>
@@ -102,7 +86,6 @@
               </span>
             </div>
   
-            <!-- Панель інструментів під дошкою -->
             <div class="board-bottom-controls">
               <button type="button" class="ctrl-btn" @click="isFlipped = !isFlipped">
                 🔄 Перевернути
@@ -123,7 +106,6 @@
   
           <!-- ПРАВА ПАНЕЛЬ: АНАЛІЗ АБО РЕДАКТОР ФІГУР -->
           <div class="right-inspector-panel">
-            <!-- Блок оцінки рушія -->
             <div class="inspector-card engine-box">
               <div class="engine-header">
                 <span class="eval-pill" :class="evalScore >= 0 ? 'white-adv' : 'black-adv'">
@@ -150,7 +132,7 @@
             <div v-if="boardMode === 'editor'" class="inspector-card editor-box">
               <h3>🛠️ Палітра розстановки фігур</h3>
               <p class="editor-hint">
-                Оберіть фігуру нижче та натисніть на клітинку дошки. Повторний клік по тій самій фігурі видаляє її.
+                Оберіть фігуру нижче та натисніть на клітинку дошки. Повторний клік або правий клік видаляє фігуру.
               </p>
   
               <div class="palette-group">
@@ -217,7 +199,7 @@
               </div>
             </div>
   
-            <!-- ПАНЕЛЬ ІСТОРІЇ ХОДІВ (РЕЖИМ АНАЛІЗУ) -->
+            <!-- ПАНЕЛЬ ІСТОРІЇ ХОДІВ -->
             <div v-else class="inspector-card moves-box">
               <div class="moves-head">
                 <h3>📜 Запис партії (Нотація)</h3>
@@ -263,7 +245,7 @@
   
               <div class="moves-list-scroll">
                 <div v-if="movePairs.length === 0" class="empty-moves">
-                  Зробіть перший хід на дошці або завантажте FEN-позицію нижче.
+                  Перетягніть фігуру на дошці або завантажте FEN-позицію нижче.
                 </div>
   
                 <div v-for="pair in movePairs" :key="pair.moveNumber" class="move-pair-row">
@@ -293,11 +275,7 @@
             <div class="inspector-card fen-box">
               <label>FEN-код позиції:</label>
               <div class="fen-input-row">
-                <input
-                  v-model="fenInput"
-                  type="text"
-                  placeholder="Вставте FEN-рядок..."
-                />
+                <input v-model="fenInput" type="text" placeholder="Вставте FEN-рядок..." />
                 <button type="button" class="btn-dark-sm" @click="applyFenFromInput">
                   Завантажити
                 </button>
@@ -315,32 +293,15 @@
   <script setup>
   import { ref, computed, onMounted } from 'vue'
   import { Chess } from 'chess.js'
+  import ChessBoardWidget from './ChessBoardWidget.vue'
   
   const PIECE_SYMBOLS = {
-    wk: '♔',
-    wq: '♕',
-    wr: '♖',
-    wb: '♗',
-    wn: '♘',
-    wp: '♙',
-    bk: '♚',
-    bq: '♛',
-    br: '♜',
-    bb: '♝',
-    bn: '♞',
-    bp: '♟'
+    wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙',
+    bk: '♚', bq: '♛', br: '♜', bb: '♝', bn: '♞', bp: '♟'
   }
   
-  const PIECE_VALUES = {
-    p: 100,
-    n: 320,
-    b: 330,
-    r: 500,
-    q: 900,
-    k: 0
-  }
+  const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 }
   
-  // Позиційні таблиці (Piece-Square Tables) для оцінки активності фігур
   const PST = {
     p: [
       [0,  0,  0,  0,  0,  0,  0,  0],
@@ -407,42 +368,36 @@
   const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
   const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1']
   
-  // Стан дошки (карта клітинок 'e4' -> { type: 'p', color: 'w' })
+  const boardWidgetRef = ref(null)
+  const soundEnabled = ref(true)
   const boardMap = ref({})
   const turnColor = ref('w')
   const isFlipped = ref(false)
-  const boardMode = ref('play') // 'play' | 'editor'
-  const editorTool = ref('w_q') // 'w_q' | 'b_n' | 'eraser' | 'move'
-  
-  const selectedSquare = ref(null)
-  const legalTargets = ref([])
+  const boardMode = ref('play')
+  const editorTool = ref('w_q')
+  const editorMoveFrom = ref(null)
   const lastMoveSquares = ref([])
   
-  // Історія ходів
   const baseFen = ref(new Chess().fen())
-  const moveHistory = ref([]) // [{ san, from, to, fen }]
+  const moveHistory = ref([])
   const currentPly = ref(0)
   
-  // Оцінка та найкращий хід
-  const evalScore = ref(0.2) // в пішаках (+ на користь білих, - на користь чорних)
+  const evalScore = ref(0.2)
   const mateInMoves = ref(null)
   const bestMoveSuggestion = ref(null)
   const positionStatusText = ref('Рівна позиція')
   const editorValidationWarning = ref('')
   
-  const fenInput = ref('')
+  const fenInput = ref(new Chess().fen())
   const fenCopied = ref(false)
   
-  // Ініціалізація з Chess.js
   const syncMapFromChess = (chessInstance) => {
     const map = {}
     const b = chessInstance.board()
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const cell = b[r][c]
-        if (cell) {
-          map[cell.square] = { type: cell.type, color: cell.color }
-        }
+        if (cell) map[cell.square] = { type: cell.type, color: cell.color }
       }
     }
     boardMap.value = map
@@ -450,7 +405,6 @@
     fenInput.value = chessInstance.fen()
   }
   
-  // Статична оцінка дошки в сантипішаках (з точки зору білих)
   const evaluateChessPosition = (chessInstance) => {
     if (chessInstance.isCheckmate()) {
       return chessInstance.turn() === 'w' ? -99999 : 99999
@@ -471,49 +425,34 @@
         const pstRow = cell.color === 'w' ? r : 7 - r
         const posBonus = pstTable ? pstTable[pstRow][c] : 0
   
-        if (cell.color === 'w') {
-          totalCp += baseVal + posBonus
-        } else {
-          totalCp -= baseVal + posBonus
-        }
+        if (cell.color === 'w') totalCp += baseVal + posBonus
+        else totalCp -= baseVal + posBonus
       }
     }
   
-    // Невеликий бонус за право ходу
     totalCp += chessInstance.turn() === 'w' ? 15 : -15
     return totalCp
   }
   
-  // Пошук найкращого ходу (глибина 2 півходи з альфа-бета оцінкою)
   const findBestMoveAndEval = (chessInstance) => {
     const moves = chessInstance.moves({ verbose: true })
     if (moves.length === 0) {
-      const rawCp = evaluateChessPosition(chessInstance)
-      return {
-        cp: rawCp,
-        bestMove: null
-      }
+      return { cp: evaluateChessPosition(chessInstance), bestMove: null }
     }
   
     const isWhiteTurn = chessInstance.turn() === 'w'
     let bestMove = moves[0]
     let bestVal = isWhiteTurn ? -Infinity : Infinity
   
-    // Сортуємо взяття та шахи наперед для швидшої оцінки
     moves.sort((a, b) => (b.captured ? 10 : 0) - (a.captured ? 10 : 0))
   
     for (const m of moves) {
       chessInstance.move(m)
-  
       if (chessInstance.isCheckmate()) {
         chessInstance.undo()
-        return {
-          cp: isWhiteTurn ? 99999 : -99999,
-          bestMove: m
-        }
+        return { cp: isWhiteTurn ? 99999 : -99999, bestMove: m }
       }
   
-      // Відповідь суперника (1 півхід)
       const oppMoves = chessInstance.moves({ verbose: true })
       let replyEval = evaluateChessPosition(chessInstance)
   
@@ -531,7 +470,6 @@
         }
         replyEval = extremeOpp
       }
-  
       chessInstance.undo()
   
       if (isWhiteTurn) {
@@ -547,15 +485,11 @@
       }
     }
   
-    return {
-      cp: bestVal,
-      bestMove
-    }
+    return { cp: bestVal, bestMove }
   }
   
-  // Побудова FEN з поточної карти editor-дошки
   const buildFenFromEditorMap = () => {
-    let rows = []
+    const rows = []
     for (let r = 0; r < 8; r++) {
       let emptyCount = 0
       let rowStr = ''
@@ -569,8 +503,7 @@
             rowStr += emptyCount
             emptyCount = 0
           }
-          const ch = p.color === 'w' ? p.type.toUpperCase() : p.type.toLowerCase()
-          rowStr += ch
+          rowStr += p.color === 'w' ? p.type.toUpperCase() : p.type.toLowerCase()
         }
       }
       if (emptyCount > 0) rowStr += emptyCount
@@ -584,7 +517,6 @@
     const fen = boardMode.value === 'editor' ? buildFenFromEditorMap() : fenInput.value
     fenInput.value = fen
   
-    // Перевіряємо наявність обох королів
     const pieces = Object.values(boardMap.value)
     const whiteKings = pieces.filter((p) => p.color === 'w' && p.type === 'k').length
     const blackKings = pieces.filter((p) => p.color === 'b' && p.type === 'k').length
@@ -596,7 +528,6 @@
       mateInMoves.value = null
       positionStatusText.value = 'Неповна позиція'
   
-      // Рахуємо суто матеріальну різницю
       let mat = 0
       for (const p of pieces) {
         const v = (PIECE_VALUES[p.type] || 0) / 100
@@ -624,19 +555,12 @@
         const pawns = Number((cp / 100).toFixed(1))
         evalScore.value = pawns
   
-        if (chess.isDraw() || chess.isStalemate()) {
-          positionStatusText.value = 'Нічия'
-        } else if (Math.abs(pawns) < 0.4) {
-          positionStatusText.value = 'Рівна позиція'
-        } else if (pawns >= 3.0) {
-          positionStatusText.value = 'Вирішальна перевага білих'
-        } else if (pawns > 0) {
-          positionStatusText.value = 'Перевага білих'
-        } else if (pawns <= -3.0) {
-          positionStatusText.value = 'Вирішальна перевага чорних'
-        } else {
-          positionStatusText.value = 'Перевага чорних'
-        }
+        if (chess.isDraw() || chess.isStalemate()) positionStatusText.value = 'Нічия'
+        else if (Math.abs(pawns) < 0.4) positionStatusText.value = 'Рівна позиція'
+        else if (pawns >= 3.0) positionStatusText.value = 'Вирішальна перевага білих'
+        else if (pawns > 0) positionStatusText.value = 'Перевага білих'
+        else if (pawns <= -3.0) positionStatusText.value = 'Вирішальна перевага чорних'
+        else positionStatusText.value = 'Перевага чорних'
       }
     } catch (e) {
       editorValidationWarning.value = 'Некоректна позиція (перевірте, чи не перебуває король під неможливим шахом).'
@@ -644,7 +568,6 @@
     }
   }
   
-  // Відображення тексту шкали оцінки (+1.4, -2.5, M1, 0.0)
   const evalDisplayText = computed(() => {
     if (mateInMoves.value !== null) {
       return mateInMoves.value > 0 ? `M${mateInMoves.value}` : `-M${Math.abs(mateInMoves.value)}`
@@ -654,60 +577,14 @@
     return val > 0 ? `+${val.toFixed(1)}` : val.toFixed(1)
   })
   
-  // Відсоток заповнення білої та чорної частини шкали (сигмоїда)
   const whiteBarPercent = computed(() => {
-    if (mateInMoves.value !== null) {
-      return mateInMoves.value > 0 ? 96 : 4
-    }
+    if (mateInMoves.value !== null) return mateInMoves.value > 0 ? 96 : 4
     const clamped = Math.max(-10, Math.min(10, evalScore.value))
-    const pct = 50 + 46 * (2 / (1 + Math.exp(-0.45 * clamped)) - 1)
-    return Math.round(pct)
+    return Math.round(50 + 46 * (2 / (1 + Math.exp(-0.45 * clamped)) - 1))
   })
   
   const blackBarPercent = computed(() => 100 - whiteBarPercent.value)
   
-  // Рендер 64 клітинок з урахуванням перевертання дошки
-  const renderedSquares = computed(() => {
-    const rOrder = isFlipped.value ? [...RANKS].reverse() : RANKS
-    const fOrder = isFlipped.value ? [...FILES].reverse() : FILES
-    const list = []
-  
-    for (let rIdx = 0; rIdx < 8; rIdx++) {
-      for (let fIdx = 0; fIdx < 8; fIdx++) {
-        const rank = rOrder[rIdx]
-        const file = fOrder[fIdx]
-        const sq = file + rank
-        const origR = RANKS.indexOf(rank)
-        const origF = FILES.indexOf(file)
-        const isLight = (origR + origF) % 2 === 0
-  
-        list.push({
-          sq,
-          isLight,
-          piece: boardMap.value[sq] || null,
-          showRank: fIdx === 0,
-          rankLabel: rank,
-          showFile: rIdx === 7,
-          fileLabel: file
-        })
-      }
-    }
-    return list
-  })
-  
-  const checkedKingSquare = computed(() => {
-    try {
-      const chess = new Chess(fenInput.value)
-      if (!chess.inCheck()) return null
-      const turn = chess.turn()
-      for (const [sq, p] of Object.entries(boardMap.value)) {
-        if (p.color === turn && p.type === 'k') return sq
-      }
-    } catch (e) {}
-    return null
-  })
-  
-  // Матеріальна перевага над/під дошкою
   const materialDiff = computed(() => {
     let wMat = 0
     let bMat = 0
@@ -729,7 +606,6 @@
     return materialDiff.value > 0 ? materialDiff.value : 0
   })
   
-  // Групування ходів у пари (1. e4 e5)
   const movePairs = computed(() => {
     const pairs = []
     for (let i = 0; i < moveHistory.value.length; i += 2) {
@@ -744,11 +620,9 @@
     return pairs
   })
   
-  // Перемикання між «Аналіз ходів» та «Редактор дошки»
   const switchMode = (newMode) => {
     if (boardMode.value === newMode) return
-    selectedSquare.value = null
-    legalTargets.value = []
+    editorMoveFrom.value = null
   
     if (newMode === 'play') {
       const fen = buildFenFromEditorMap()
@@ -770,16 +644,32 @@
     }
   }
   
-  // Клік по клітинці дошки
-  const handleSquareClick = (sq) => {
-    if (boardMode.value === 'editor') {
-      handleEditorSquareClick(sq)
-    } else {
-      handlePlaySquareClick(sq)
-    }
+  const handleBoardMove = ({ from, to, promotion }) => {
+    const chess = new Chess(fenInput.value)
+    const moveObj = chess.move({
+      from,
+      to,
+      promotion: promotion || 'q'
+    })
+    if (!moveObj) return
+  
+    const nextFen = chess.fen()
+    const sliced = moveHistory.value.slice(0, currentPly.value)
+    sliced.push({
+      san: moveObj.san,
+      from: moveObj.from,
+      to: moveObj.to,
+      fen: nextFen
+    })
+    moveHistory.value = sliced
+    currentPly.value = sliced.length
+    lastMoveSquares.value = [moveObj.from, moveObj.to]
+  
+    syncMapFromChess(chess)
+    recalculateAnalysis()
+    boardWidgetRef.value?.playMoveFeedbackSound(moveObj, nextFen)
   }
   
-  // Клік у режимі редактора (розстановка / видалення / переміщення)
   const handleEditorSquareClick = (sq) => {
     const nextMap = { ...boardMap.value }
   
@@ -791,36 +681,31 @@
     }
   
     if (editorTool.value === 'move') {
-      if (!selectedSquare.value) {
-        if (nextMap[sq]) selectedSquare.value = sq
+      if (!editorMoveFrom.value) {
+        if (nextMap[sq]) editorMoveFrom.value = sq
       } else {
-        if (selectedSquare.value !== sq && nextMap[selectedSquare.value]) {
-          nextMap[sq] = nextMap[selectedSquare.value]
-          delete nextMap[selectedSquare.value]
+        if (editorMoveFrom.value !== sq && nextMap[editorMoveFrom.value]) {
+          nextMap[sq] = nextMap[editorMoveFrom.value]
+          delete nextMap[editorMoveFrom.value]
           boardMap.value = nextMap
           recalculateAnalysis()
         }
-        selectedSquare.value = null
+        editorMoveFrom.value = null
       }
       return
     }
   
-    // Обрана конкретна фігура (напр. 'w_q')
     const [color, type] = editorTool.value.split('_')
     const existing = nextMap[sq]
-  
-    // Якщо клікнули тією самою фігурою по клітинці, де вона вже стоїть — видаляємо її
     if (existing && existing.color === color && existing.type === type) {
       delete nextMap[sq]
     } else {
       nextMap[sq] = { color, type }
     }
-  
     boardMap.value = nextMap
     recalculateAnalysis()
   }
   
-  // Правий клік у редакторі миттєво видаляє фігуру з клітинки
   const handleRightClickSquare = (sq) => {
     if (boardMode.value !== 'editor') return
     if (boardMap.value[sq]) {
@@ -831,78 +716,18 @@
     }
   }
   
-  // Клік у режимі аналізу (виконання шахових ходів)
-  const handlePlaySquareClick = (sq) => {
-    const chess = new Chess(fenInput.value)
-  
-    // Якщо вже обрана фігура і клікнули по доступному полю — робимо хід
-    if (selectedSquare.value && legalTargets.value.includes(sq)) {
-      const moveObj = chess.move({
-        from: selectedSquare.value,
-        to: sq,
-        promotion: 'q'
-      })
-  
-      if (moveObj) {
-        // Якщо ми були всередині історії і зробили новий хід — обрізаємо стару гілку
-        const sliced = moveHistory.value.slice(0, currentPly.value)
-        sliced.push({
-          san: moveObj.san,
-          from: moveObj.from,
-          to: moveObj.to,
-          fen: chess.fen()
-        })
-        moveHistory.value = sliced
-        currentPly.value = sliced.length
-        lastMoveSquares.value = [moveObj.from, moveObj.to]
-  
-        selectedSquare.value = null
-        legalTargets.value = []
-        syncMapFromChess(chess)
-        recalculateAnalysis()
-        return
-      }
-    }
-  
-    // Вибір нової фігури поточного гравця
-    const piece = boardMap.value[sq]
-    if (piece && piece.color === chess.turn()) {
-      selectedSquare.value = sq
-      const moves = chess.moves({ square: sq, verbose: true })
-      legalTargets.value = moves.map((m) => m.to)
-    } else {
-      selectedSquare.value = null
-      legalTargets.value = []
-    }
-  }
-  
   const playBestMove = () => {
     if (!bestMoveSuggestion.value || boardMode.value !== 'play') return
-    const chess = new Chess(fenInput.value)
-    const m = chess.move(bestMoveSuggestion.value)
-    if (!m) return
-  
-    const sliced = moveHistory.value.slice(0, currentPly.value)
-    sliced.push({
-      san: m.san,
-      from: m.from,
-      to: m.to,
-      fen: chess.fen()
+    handleBoardMove({
+      from: bestMoveSuggestion.value.from,
+      to: bestMoveSuggestion.value.to,
+      promotion: bestMoveSuggestion.value.promotion || 'q'
     })
-    moveHistory.value = sliced
-    currentPly.value = sliced.length
-    lastMoveSquares.value = [m.from, m.to]
-    selectedSquare.value = null
-    legalTargets.value = []
-    syncMapFromChess(chess)
-    recalculateAnalysis()
   }
   
   const jumpToPly = (plyIndex) => {
     if (plyIndex < 0 || plyIndex > moveHistory.value.length) return
     currentPly.value = plyIndex
-    selectedSquare.value = null
-    legalTargets.value = []
   
     if (plyIndex === 0) {
       const chess = new Chess(baseFen.value)
@@ -922,8 +747,6 @@
     baseFen.value = chess.fen()
     moveHistory.value = []
     currentPly.value = 0
-    selectedSquare.value = null
-    legalTargets.value = []
     lastMoveSquares.value = []
     syncMapFromChess(chess)
     recalculateAnalysis()
@@ -931,8 +754,6 @@
   
   const clearBoardCompletely = () => {
     boardMap.value = {}
-    selectedSquare.value = null
-    legalTargets.value = []
     lastMoveSquares.value = []
     recalculateAnalysis()
   }
@@ -945,8 +766,6 @@
       baseFen.value = chess.fen()
       moveHistory.value = []
       currentPly.value = 0
-      selectedSquare.value = null
-      legalTargets.value = []
       lastMoveSquares.value = []
       syncMapFromChess(chess)
       recalculateAnalysis()
@@ -1003,6 +822,28 @@
     color: #989795;
   }
   
+  .topbar-right-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  
+  .sound-toggle-btn {
+    background: #211f1c;
+    border: 1px solid #3c3a37;
+    color: #e5e7eb;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  
+  .sound-toggle-btn:hover {
+    border-color: #81b64c;
+  }
+  
   .mode-switcher {
     display: flex;
     background: #1a1917;
@@ -1021,7 +862,6 @@
     font-size: 13px;
     font-weight: 800;
     cursor: pointer;
-    transition: background 0.15s, color 0.15s;
   }
   
   .mode-btn.active {
@@ -1029,7 +869,6 @@
     color: #ffffff;
   }
   
-  /* Основна сітка: Шкала + Дошка + Інспектор */
   .analysis-workspace {
     display: flex;
     align-items: flex-start;
@@ -1049,7 +888,7 @@
   .eval-bar-outer {
     position: relative;
     width: 30px;
-    height: 496px;
+    height: 500px;
     background: #1a1917;
     border: 1px solid #45423e;
     border-radius: 6px;
@@ -1094,7 +933,6 @@
     position: absolute;
     font-size: 10px;
     font-weight: 900;
-    letter-spacing: -0.3px;
   }
   
   .eval-num.top {
@@ -1117,11 +955,12 @@
     border-radius: 5px;
   }
   
-  /* ШАХОВА ДОШКА */
   .board-column {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    width: 500px;
+    max-width: 100%;
   }
   
   .board-player-strip {
@@ -1140,107 +979,6 @@
     padding: 1px 7px;
     border-radius: 4px;
     font-size: 11.5px;
-  }
-  
-  .chessboard-grid {
-    display: grid;
-    grid-template-columns: repeat(8, 62px);
-    grid-template-rows: repeat(8, 62px);
-    border: 2px solid #3c3a37;
-    border-radius: 6px;
-    overflow: hidden;
-    user-select: none;
-  }
-  
-  .board-square {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-  
-  .board-square.light {
-    background-color: #ebecd0;
-  }
-  
-  .board-square.dark {
-    background-color: #739552;
-  }
-  
-  .board-square.selected {
-    background-color: #f5f682 !important;
-  }
-  
-  .board-square.last-move {
-    background-color: rgba(245, 246, 130, 0.65);
-  }
-  
-  .board-square.king-check {
-    background: radial-gradient(circle, #ef4444 25%, #b91c1c 90%) !important;
-  }
-  
-  .board-square.legal-capture::after {
-    content: '';
-    position: absolute;
-    inset: 4px;
-    border: 4px solid rgba(0, 0, 0, 0.25);
-    border-radius: 50%;
-    pointer-events: none;
-  }
-  
-  .move-dot {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, 0.22);
-    pointer-events: none;
-  }
-  
-  .coord-rank {
-    position: absolute;
-    top: 2px;
-    left: 3px;
-    font-size: 10px;
-    font-weight: 800;
-  }
-  
-  .coord-file {
-    position: absolute;
-    bottom: 1px;
-    right: 3px;
-    font-size: 10px;
-    font-weight: 800;
-  }
-  
-  .board-square.light .coord-rank,
-  .board-square.light .coord-file {
-    color: #739552;
-  }
-  
-  .board-square.dark .coord-rank,
-  .board-square.dark .coord-file {
-    color: #ebecd0;
-  }
-  
-  .chess-piece {
-    font-size: 44px;
-    line-height: 1;
-    transition: transform 0.1s;
-  }
-  
-  .board-square:hover .chess-piece {
-    transform: scale(1.06);
-  }
-  
-  .piece-white {
-    color: #ffffff;
-    text-shadow: 0 1px 2px #000000, 0 0 2px #000000;
-  }
-  
-  .piece-black {
-    color: #181715;
-    text-shadow: 0 1px 1px rgba(255, 255, 255, 0.45);
   }
   
   .board-bottom-controls {
@@ -1271,7 +1009,6 @@
     color: #fca5a5;
   }
   
-  /* ПРАВА ПАНЕЛЬ */
   .right-inspector-panel {
     flex: 1;
     min-width: 310px;
@@ -1350,7 +1087,6 @@
     cursor: pointer;
   }
   
-  /* Редактор фігур */
   .editor-box h3,
   .moves-head h3 {
     margin: 0 0 8px;
@@ -1398,6 +1134,15 @@
   .palette-piece-btn.active {
     border-color: #facc15;
     box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35);
+  }
+  
+  .piece-white {
+    color: #ffffff;
+    text-shadow: 0 1px 2px #000000;
+  }
+  
+  .piece-black {
+    color: #181715;
   }
   
   .palette-tools-row {
@@ -1452,10 +1197,8 @@
     padding: 8px 10px;
     border-radius: 6px;
     font-size: 12px;
-    line-height: 1.4;
   }
   
-  /* Нотація ходів */
   .moves-head {
     display: flex;
     justify-content: space-between;
@@ -1535,7 +1278,6 @@
     color: #ffffff;
   }
   
-  /* FEN панель */
   .fen-box label {
     display: block;
     font-size: 12px;
@@ -1573,17 +1315,8 @@
   }
   
   @media (max-width: 680px) {
-    .chessboard-grid {
-      grid-template-columns: repeat(8, 42px);
-      grid-template-rows: repeat(8, 42px);
-    }
-  
-    .chess-piece {
-      font-size: 30px;
-    }
-  
     .eval-bar-outer {
-      height: 336px;
+      height: 340px;
       width: 24px;
     }
   }
