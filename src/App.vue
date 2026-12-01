@@ -241,7 +241,7 @@ onUnmounted(() => {
 
       <!-- Шахові клуби (/clubs) -->
       <main v-else-if="currentPage === 'clubs'" class="app-main">
-        <ClubsView />
+        <ClubsView @open-profile="(nick) => navigateTo('profile', nick)" />
       </main>
 
       <Footer
