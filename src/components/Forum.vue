@@ -73,6 +73,7 @@
             <div class="admin-controls">
               <button
                 v-if="activeNode && canConfigureNodes"
+                type="button"
                 class="btn-admin-secondary"
                 @click="openEditNodeModal(activeNode)"
               >
@@ -80,7 +81,17 @@
               </button>
 
               <button
+                v-if="activeNode && canConfigureNodes"
+                type="button"
+                class="btn-delete-small"
+                @click="handleDeleteNode(activeNode.id)"
+              >
+                <Icon icon="mdi:trash-can-outline" /> Видалити розділ
+              </button>
+
+              <button
                 v-if="canCreateSubforumHere"
+                type="button"
                 class="btn-admin-secondary"
                 @click="openCreateNodeModal"
               >
@@ -90,6 +101,7 @@
 
               <button
                 v-if="activeNode && canCreateTopicHere"
+                type="button"
                 class="btn-admin-primary"
                 @click="isQuickTopicOpen = !isQuickTopicOpen"
               >
@@ -123,8 +135,9 @@
                 <span>•</span>
                 <span><Icon icon="mdi:clock-outline" /> {{ activeTopic.dateText }}</span>
 
-                <div v-if="canEditTopic(activeTopic)" class="topic-manage-bar">
+                <div v-if="canEditTopic(activeTopic) || canDeleteTopic(activeTopic)" class="topic-manage-bar">
                   <button
+                    v-if="canEditTopic(activeTopic)"
                     type="button"
                     class="btn-topic-tool"
                     @click="openEditTopicModal(activeTopic)"
@@ -144,7 +157,7 @@
                   </button>
 
                   <button
-                    v-if="canDeleteTopics"
+                    v-if="canDeleteTopic(activeTopic)"
                     type="button"
                     class="btn-delete-small"
                     @click="handleDeleteTopic(activeTopic.id)"
@@ -359,9 +372,18 @@
                   <span>{{ reply.dateText }}</span>
                   <div class="post-right-actions">
                     <button
-                      v-if="canDeleteReplies"
+                      v-if="canEditReply(reply)"
+                      type="button"
+                      class="btn-edit-inline"
+                      @click="openEditReplyModal(reply)"
+                    >
+                      <Icon icon="mdi:pencil" /> Редагувати
+                    </button>
+                    <button
+                      v-if="canDeleteReply(reply)"
+                      type="button"
                       class="btn-delete-tiny"
-                      @click="deleteReply(reply.id)"
+                      @click="handleDeleteReply(reply.id)"
                     >
                       Видалити
                     </button>
@@ -373,6 +395,10 @@
                   class="post-content formatted-content"
                   v-html="renderBbCodeHtml(reply.content)"
                 ></div>
+
+                <div v-if="reply.editedText" class="edited-note">
+                  Останнє редагування: {{ reply.editedText }}
+                </div>
 
                 <div class="post-reactions-footer">
                   <div v-if="(reply.reactions || []).length > 0" class="reactions-summary-pill">
@@ -561,6 +587,7 @@
 
                   <div v-if="canConfigureNodes" class="node-admin-btns">
                     <button
+                      type="button"
                       class="btn-row-icon"
                       title="Редагувати розділ та права"
                       @click.stop="openEditNodeModal(node)"
@@ -568,6 +595,7 @@
                       <Icon icon="mdi:cog-outline" />
                     </button>
                     <button
+                      type="button"
                       class="btn-delete-icon"
                       title="Видалити розділ"
                       @click.stop="handleDeleteNode(node.id)"
@@ -702,8 +730,9 @@
                       <div class="views-text">Перегляди: {{ topic.views || 1 }}</div>
                     </div>
 
-                    <div v-if="canEditTopic(topic)" class="row-quick-actions" @click.stop>
+                    <div v-if="canEditTopic(topic) || canDeleteTopic(topic)" class="row-quick-actions" @click.stop>
                       <button
+                        v-if="canEditTopic(topic)"
                         type="button"
                         class="btn-row-icon"
                         title="Редагувати тему / тег"
@@ -721,7 +750,7 @@
                         <Icon icon="mdi:pin-off-outline" />
                       </button>
                       <button
-                        v-if="canDeleteTopics"
+                        v-if="canDeleteTopic(topic)"
                         type="button"
                         class="btn-delete-icon"
                         title="Видалити тему"
@@ -787,8 +816,9 @@
                       <div class="views-text">Перегляди: {{ topic.views || 1 }}</div>
                     </div>
 
-                    <div v-if="canEditTopic(topic)" class="row-quick-actions" @click.stop>
+                    <div v-if="canEditTopic(topic) || canDeleteTopic(topic)" class="row-quick-actions" @click.stop>
                       <button
+                        v-if="canEditTopic(topic)"
                         type="button"
                         class="btn-row-icon"
                         title="Редагувати тему / тег"
@@ -806,7 +836,7 @@
                         <Icon icon="mdi:pin-outline" />
                       </button>
                       <button
-                        v-if="canDeleteTopics"
+                        v-if="canDeleteTopic(topic)"
                         type="button"
                         class="btn-delete-icon"
                         title="Видалити тему"
@@ -872,6 +902,25 @@
               Скасувати
             </button>
             <button type="submit" class="btn-save">Зберегти зміни</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- МОДАЛКА РЕДАГУВАННЯ ВІДПОВІДІ -->
+    <div v-if="isReplyEditModalOpen" class="modal-overlay" @click.self="isReplyEditModalOpen = false">
+      <div class="modal-card large-modal">
+        <h3>Редагування відповіді</h3>
+
+        <form @submit.prevent="handleSaveEditedReply" class="admin-form">
+          <label>Текст відповіді *</label>
+          <RichTextEditor v-model="replyEditForm.content" :rows="7" />
+
+          <div class="modal-actions">
+            <button type="button" class="btn-cancel" @click="isReplyEditModalOpen = false">
+              Скасувати
+            </button>
+            <button type="submit" class="btn-save">Зберегти відповідь</button>
           </div>
         </form>
       </div>
@@ -989,6 +1038,7 @@ import {
   incrementTopicViews,
   deleteTopic,
   createReply,
+  updateReply,
   deleteReply,
   togglePostReaction
 } from '../forumStore.js'
@@ -1003,6 +1053,10 @@ const TOPIC_PREFIXES = [
   'Схвалено',
   'Відмовлено'
 ]
+
+const scrollForumToTop = () => {
+  window.scrollTo({ top: 0, behavior: 'instant' })
+}
 
 const isCurrentUserBanned = computed(() =>
   Boolean(currentUser.value?.banUntil && currentUser.value.banUntil > Date.now())
@@ -1029,10 +1083,38 @@ const getLevelLabel = (lvl) => {
 }
 
 const myLevel = computed(() => getRoleLevel(currentUser.value))
-const canConfigureNodes = computed(() => myLevel.value >= 10)
-const canDeleteTopics = computed(() => myLevel.value >= 10)
-const canPinTopics = computed(() => myLevel.value >= 10)
-const canDeleteReplies = computed(() => myLevel.value >= 10)
+const isForumStaff = computed(() => {
+  if (!currentUser.value) return false
+  if (currentUser.value.nickname?.toLowerCase() === 'yurii_kondratskyi') return true
+  return myLevel.value >= 8
+})
+
+const canConfigureNodes = computed(() => isForumStaff.value)
+const canPinTopics = computed(() => isForumStaff.value)
+
+const canEditTopic = (topic) => {
+  if (!currentUser.value || !topic) return false
+  if (isForumStaff.value) return true
+  return topic.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
+}
+
+const canDeleteTopic = (topic) => {
+  if (!currentUser.value || !topic) return false
+  if (isForumStaff.value) return true
+  return topic.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
+}
+
+const canEditReply = (reply) => {
+  if (!currentUser.value || !reply) return false
+  if (isForumStaff.value) return true
+  return reply.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
+}
+
+const canDeleteReply = (reply) => {
+  if (!currentUser.value || !reply) return false
+  if (isForumStaff.value) return true
+  return reply.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
+}
 
 const activeNodeId = ref(null)
 const activeTopicId = ref(null)
@@ -1044,6 +1126,7 @@ const openUserProfile = (nickname, tab = 'wall') => {
   if (!nickname) return
   viewedProfileNick.value = nickname
   viewedProfileTab.value = tab
+  scrollForumToTop()
 }
 
 const jumpToTopicFromProfile = (topicId) => {
@@ -1064,7 +1147,8 @@ const activeTopic = computed(() =>
 
 const canCreateSubforumHere = computed(() => {
   if (!currentUser.value || isCurrentUserMuted.value) return false
-  if (!activeNode.value) return myLevel.value >= 10
+  if (isForumStaff.value) return true
+  if (!activeNode.value) return false
   if (activeNode.value.allowSubforums === false) return false
   const minLvl = activeNode.value.minSubforumLevel ?? 10
   return myLevel.value >= minLvl
@@ -1072,19 +1156,15 @@ const canCreateSubforumHere = computed(() => {
 
 const canCreateTopicHere = computed(() => {
   if (!activeNode.value || !currentUser.value || isCurrentUserMuted.value) return false
+  if (isForumStaff.value) return true
   if (activeNode.value.allowTopics === false) return false
   const minLvl = activeNode.value.minTopicLevel ?? 1
   return myLevel.value >= minLvl
 })
 
-const canEditTopic = (topic) => {
-  if (!currentUser.value || !topic) return false
-  if (myLevel.value >= 10) return true
-  return topic.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
-}
-
 onMounted(() => {
   initForumListeners()
+  scrollForumToTop()
   window.addEventListener('ugta-navigate', (e) => {
     const { topicId, profileNick } = e.detail || {}
     if (topicId) {
@@ -1233,6 +1313,7 @@ const goHome = () => {
   viewedProfileNick.value = null
   activeNodeId.value = null
   activeTopicId.value = null
+  scrollForumToTop()
 }
 
 const openNode = (node) => {
@@ -1240,6 +1321,7 @@ const openNode = (node) => {
   activeTopicId.value = null
   activeNodeId.value = node.id
   isQuickTopicOpen.value = false
+  scrollForumToTop()
 }
 
 const openTopic = (topic) => {
@@ -1247,6 +1329,7 @@ const openTopic = (topic) => {
   activeNodeId.value = topic.nodeId
   activeTopicId.value = topic.id
   incrementTopicViews(topic.id)
+  scrollForumToTop()
 }
 
 const isNodeModalOpen = ref(false)
@@ -1286,16 +1369,36 @@ const openEditNodeModal = (node) => {
 }
 
 const handleSaveNode = async () => {
-  if (!nodeForm.title.trim()) return
-  if (nodeForm.isEdit && nodeForm.id) {
-    await updateNode(nodeForm.id, nodeForm)
-  } else {
-    await createNode({
-      ...nodeForm,
-      parentId: activeNodeId.value || null
-    })
+  const titleClean = nodeForm.title.trim()
+  if (!titleClean) return
+
+  const payload = {
+    title: titleClean,
+    description: nodeForm.description || '',
+    allowSubforums: nodeForm.allowSubforums,
+    minSubforumLevel: nodeForm.minSubforumLevel,
+    allowTopics: nodeForm.allowTopics,
+    minTopicLevel: nodeForm.minTopicLevel
   }
+  const editingId = nodeForm.isEdit ? nodeForm.id : ''
+  const parentId = activeNodeId.value || null
+
   isNodeModalOpen.value = false
+  nodeForm.title = ''
+  nodeForm.description = ''
+
+  try {
+    if (editingId) {
+      await updateNode(editingId, payload)
+    } else {
+      await createNode({
+        ...payload,
+        parentId
+      })
+    }
+  } catch (err) {
+    alert(err?.message || 'Помилка збереження розділу.')
+  }
 }
 
 const handleDeleteNode = async (id) => {
@@ -1354,6 +1457,7 @@ const openEditTopicModal = (topic) => {
 
 const handleSaveEditedTopic = async () => {
   if (!editForm.id || !editForm.title.trim() || !editForm.content.trim()) return
+  isEditModalOpen.value = false
   await updateTopic(
     editForm.id,
     {
@@ -1372,7 +1476,6 @@ const handleSaveEditedTopic = async () => {
     },
     currentUser.value?.nickname || 'Адміністрація'
   )
-  isEditModalOpen.value = false
 }
 
 const toggleTopicPin = async (topic) => {
@@ -1382,7 +1485,36 @@ const toggleTopicPin = async (topic) => {
 const handleDeleteTopic = async (id) => {
   if (confirm('Видалити цю тему?')) {
     await deleteTopic(id)
-    if (activeTopicId.value === id) activeTopicId.value = null
+    if (activeTopicId.value === id) {
+      activeTopicId.value = null
+      scrollForumToTop()
+    }
+  }
+}
+
+const isReplyEditModalOpen = ref(false)
+const replyEditForm = reactive({
+  id: '',
+  content: ''
+})
+
+const openEditReplyModal = (reply) => {
+  replyEditForm.id = reply.id
+  replyEditForm.content = reply.content
+  isReplyEditModalOpen.value = true
+}
+
+const handleSaveEditedReply = async () => {
+  if (!replyEditForm.id || !replyEditForm.content.trim()) return
+  const rId = replyEditForm.id
+  const rContent = replyEditForm.content
+  isReplyEditModalOpen.value = false
+  await updateReply(rId, rContent)
+}
+
+const handleDeleteReply = async (replyId) => {
+  if (confirm('Видалити цю відповідь?')) {
+    await deleteReply(replyId)
   }
 }
 
@@ -1407,7 +1539,6 @@ const getPrefixClass = (prefix) => {
   return 'prefix-blue'
 }
 </script>
-
 <style scoped>
 .forum-page {
   color: #ffffff;

@@ -623,6 +623,20 @@ export const createReply = async ({
   }
 }
 
+export const updateReply = async (replyId, newContent) => {
+  if (!replyId || !newContent.trim()) return
+  await updateDoc(doc(db, 'replies', replyId), {
+    content: newContent.trim(),
+    editedText: new Date().toLocaleString('uk-UA', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  })
+}
+
 export const deleteReply = async (replyId) => {
   await deleteDoc(doc(db, 'replies', replyId))
 }
