@@ -47,7 +47,16 @@
               </p>
   
               <div class="club-meta-line">
-                <span>👑 Засновник: <strong>{{ activeClub.owner }}</strong></span>
+                <span>
+                  👑 Засновник:
+                  <strong
+                    class="clickable-user-link"
+                    title="Перейти в профіль"
+                    @click="goToProfile(activeClub.owner)"
+                  >
+                    {{ activeClub.owner }}
+                  </strong>
+                </span>
                 <span>•</span>
                 <span>👥 Учасників: <strong>{{ (activeClub.members || []).length }}</strong></span>
                 <span>•</span>
@@ -127,7 +136,13 @@
                     class="member-row"
                   >
                     <div class="member-info">
-                      <strong>{{ req.nickname }}</strong>
+                      <strong
+                        class="clickable-user-link"
+                        title="Перейти в профіль"
+                        @click="goToProfile(req.nickname)"
+                      >
+                        {{ req.nickname }}
+                      </strong>
                       <span>{{ req.dateText }}</span>
                     </div>
                     <div class="req-btns">
@@ -162,13 +177,23 @@
                     class="member-row"
                   >
                     <div class="member-left">
-                      <div class="member-ava">
+                      <div
+                        class="member-ava clickable-ava"
+                        title="Відкрити профіль гравця"
+                        @click="goToProfile(m.nickname)"
+                      >
                         <img v-if="getMemberAvatar(m)" :src="getMemberAvatar(m)" alt="Ava" />
                         <span v-else>{{ m.nickname.charAt(0).toUpperCase() }}</span>
                       </div>
                       <div class="member-info">
                         <strong>
-                          {{ m.nickname }}
+                          <span
+                            class="clickable-user-link"
+                            title="Відкрити профіль гравця"
+                            @click="goToProfile(m.nickname)"
+                          >
+                            {{ m.nickname }}
+                          </span>
                           <span v-if="m.role === 'owner'" class="owner-tag">Засновник</span>
                         </strong>
                         <span>Elo: {{ getMemberElo(m.nickLower) }} • з {{ m.joinedAt }}</span>
@@ -213,7 +238,13 @@
                       class="club-msg-item"
                     >
                       <div class="club-msg-head">
-                        <strong>{{ msg.author }}</strong>
+                        <strong
+                          class="clickable-user-link"
+                          title="Відкрити профіль гравця"
+                          @click="goToProfile(msg.author)"
+                        >
+                          {{ msg.author }}
+                        </strong>
                         <span>{{ msg.dateText }}</span>
                       </div>
                       <p>{{ msg.text }}</p>
@@ -404,6 +435,8 @@
     postClubMessage
   } from '../forumStore.js'
   
+  const emit = defineEmits(['open-profile'])
+  
   const activeClubId = ref(null)
   const searchQuery = ref('')
   const typeFilter = ref('all')
@@ -416,6 +449,11 @@
     initForumListeners()
     window.scrollTo({ top: 0, behavior: 'instant' })
   })
+  
+  const goToProfile = (nickname) => {
+    if (!nickname) return
+    emit('open-profile', nickname)
+  }
   
   const activeClub = computed(() =>
     allClubs.value.find((c) => c.id === activeClubId.value) || null
@@ -604,6 +642,26 @@
     margin: 4px 0 0;
     font-size: 13.5px;
     color: #989795;
+  }
+  
+  .clickable-user-link {
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+  
+  .clickable-user-link:hover {
+    color: #81b64c;
+    text-decoration: underline;
+  }
+  
+  .clickable-ava {
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  
+  .clickable-ava:hover {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 2px #81b64c;
   }
   
   .clubs-filter-bar {
