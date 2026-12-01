@@ -15,6 +15,7 @@ import NewsSection from './components/NewsSection.vue'
 import Footer from './components/Footer.vue'
 import Forum from './components/Forum.vue'
 import ClubsView from './components/ClubsView.vue'
+import PlatformRulesView from './components/PlatformRulesView.vue'
 import UserProfileView from './components/UserProfileView.vue'
 
 const resolveRouteFromUrl = () => {
@@ -26,6 +27,7 @@ const resolveRouteFromUrl = () => {
   if (path.startsWith('/play/bots')) return { page: 'bots', nick: '', gameId: '' }
   if (path.startsWith('/forum')) return { page: 'forum', nick: '', gameId: '' }
   if (path.startsWith('/clubs')) return { page: 'clubs', nick: '', gameId: '' }
+  if (path.startsWith('/rules')) return { page: 'rules', nick: '', gameId: '' }
   if (path.startsWith('/member/')) {
     return {
       page: 'profile',
@@ -67,9 +69,11 @@ const navigateTo = (page, param = '') => {
         ? '/forum'
         : page === 'clubs'
           ? '/clubs'
-          : page === 'bots'
-            ? '/play/bots'
-            : '/'
+          : page === 'rules'
+            ? '/rules'
+            : page === 'bots'
+              ? '/play/bots'
+              : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -166,6 +170,7 @@ onUnmounted(() => {
       @open-home="navigateTo('home')"
       @open-forum="navigateTo('forum')"
       @open-clubs="navigateTo('clubs')"
+      @open-rules="navigateTo('rules')"
       @open-profile="(nick) => navigateTo('profile', nick)"
       @start-game="navigateTo('online')"
       @open-online="navigateTo('online')"
@@ -242,6 +247,11 @@ onUnmounted(() => {
       <!-- Шахові клуби (/clubs) -->
       <main v-else-if="currentPage === 'clubs'" class="app-main">
         <ClubsView @open-profile="(nick) => navigateTo('profile', nick)" />
+      </main>
+
+      <!-- Правила платформи (/rules) -->
+      <main v-else-if="currentPage === 'rules'" class="app-main">
+        <PlatformRulesView />
       </main>
 
       <Footer

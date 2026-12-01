@@ -23,6 +23,7 @@ const emit = defineEmits([
   'open-home',
   'open-forum',
   'open-clubs',
+  'open-rules',
   'open-profile',
   'start-game',
   'open-online',
@@ -175,9 +176,9 @@ const menuItems = [
     id: 'other',
     label: 'Інші',
     icon: '•••',
-    action: () => emit('open-forum'),
+    action: () => emit('open-rules'),
     subItems: [
-      { label: 'Правила платформи', icon: '⚖️', action: () => emit('open-forum') },
+      { label: 'Правила платформи', icon: '⚖️', action: () => emit('open-rules') },
       { label: 'База даних партій', icon: '🗄️', action: () => emit('open-forum') }
     ]
   }
@@ -283,6 +284,7 @@ onUnmounted(() => {
             :class="{
               active:
                 (item.isForumTrigger && (activePage === 'forum' || activePage === 'clubs')) ||
+                (item.id === 'other' && activePage === 'rules') ||
                 (item.id === 'play' && (activePage === 'bots' || activePage === 'online')) ||
                 hoveredMenu === item.id
             }"
