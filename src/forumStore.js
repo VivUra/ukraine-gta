@@ -3,6 +3,7 @@ import { db } from './firebase.js'
 import {
   collection,
   addDoc,
+  getDocs,
   deleteDoc,
   doc,
   updateDoc,
@@ -161,6 +162,49 @@ export const markAllNotificationsRead = async (nickLower) => {
   await Promise.all(
     unread.map((n) => updateDoc(doc(db, 'notifications', n.id), { isRead: true }))
   )
+}
+
+export const sendBroadcastNotification = async ({
+  actorNickname,
+  actorAvatar = '',
+  text
+}) => {
+  const cleanText = (text || '').trim()
+  if (!cleanText) throw new Error('Введіть текст повідомлення для розсилки.')
+
+  const usersSnap = await getDocs(collection(db, USERS_COLLECTION))
+  const uniqueNicks = new Set()
+
+  usersSnap.forEach((docSnap) => {
+    const data = docSnap.data()
+    const nickLower = data?.nicknameLower || data?.nickname?.toLowerCase()
+    if (nickLower) uniqueNicks.add(nickLower)
+  })
+
+  const dateText = new Date().toLocaleString('uk-UA', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+
+  const promises = Array.from(uniqueNicks).map((targetNickLower) =>
+    addDoc(collection(db, 'notifications'), {
+      targetNickLower,
+      actorNickname: actorNickname || 'Адміністрація Chess.ua',
+      actorAvatar,
+      type: 'broadcast',
+      text: `📢 ${cleanText}`,
+      topicId: '',
+      profileNick: '',
+      isRead: false,
+      dateText,
+      createdAt: serverTimestamp()
+    })
+  )
+
+  await Promise.all(promises)
+  return uniqueNicks.size
 }
 
 // ==========================================

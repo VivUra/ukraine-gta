@@ -1,8 +1,13 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { currentUser, logoutUser } from '../utils/storage.js'
-import { canAccessModeration } from '../rolesConfig.js'
-import { forumTopics, forumReplies, profilePosts } from '../forumStore.js'
+import { ROLES_HIERARCHY, getRoleLevel, canAccessModeration } from '../rolesConfig.js'
+import {
+  forumTopics,
+  forumReplies,
+  profilePosts,
+  sendBroadcastNotification
+} from '../forumStore.js'
 import AuthModal from './AuthModal.vue'
 import InboxAndAlerts from './InboxAndAlerts.vue'
 import ModerationModal from './ModerationModal.vue'
@@ -27,11 +32,25 @@ const emit = defineEmits([
 const hoveredMenu = ref(null)
 const showAuthModal = ref(false)
 const showModerationModal = ref(false)
+const moderationInitialTab = ref('roles')
 const authInitialTab = ref('login')
 const mobileSidebarOpen = ref(false)
 const searchQuery = ref('')
 
-const isAdminOrHigher = computed(() => canAccessModeration(currentUser.value))
+// Масова розсилка (від Адміністратора і вище)
+const showBroadcastModal = ref(false)
+const broadcastText = ref('')
+const isSendingBroadcast = ref(false)
+const broadcastFeedback = ref('')
+
+const canModerate = computed(() => canAccessModeration(currentUser.value))
+
+const isAdminOrHigher = computed(() => {
+  if (!currentUser.value) return false
+  const adminRole = ROLES_HIERARCHY.find((r) => r.id === 'admin')
+  const adminLvl = adminRole ? adminRole.level : 9
+  return getRoleLevel(currentUser.value) >= adminLvl
+})
 
 const sidebarAvatar = computed(() => {
   if (!currentUser.value) return ''
@@ -45,6 +64,40 @@ const sidebarAvatar = computed(() => {
 
   return postWithAva?.authorAvatar || ''
 })
+
+const openModerationSection = (tab = 'roles') => {
+  moderationInitialTab.value = tab
+  showModerationModal.value = true
+}
+
+const openBroadcastModal = () => {
+  broadcastText.value = ''
+  broadcastFeedback.value = ''
+  showBroadcastModal.value = true
+}
+
+const handleSendBroadcast = async () => {
+  if (!broadcastText.value.trim() || isSendingBroadcast.value) return
+  isSendingBroadcast.value = true
+  broadcastFeedback.value = ''
+  try {
+    const count = await sendBroadcastNotification({
+      actorNickname: currentUser.value?.nickname || 'Адміністрація Chess.ua',
+      actorAvatar: sidebarAvatar.value,
+      text: broadcastText.value
+    })
+    broadcastFeedback.value = `Повідомлення надіслано ${count} зареєстрованим гравцям!`
+    broadcastText.value = ''
+    setTimeout(() => {
+      showBroadcastModal.value = false
+      broadcastFeedback.value = ''
+    }, 1500)
+  } catch (err) {
+    broadcastFeedback.value = err?.message || 'Помилка розсилки.'
+  } finally {
+    isSendingBroadcast.value = false
+  }
+}
 
 const menuItems = [
   {
@@ -128,9 +181,29 @@ const menuItems = [
   }
 ]
 
-const activeFlyoutItem = computed(() =>
-  menuItems.find((item) => item.id === hoveredMenu.value) || null
-)
+const moderationFlyoutItem = computed(() => {
+  const items = [
+    { label: 'Видача ролей', icon: '👑', action: () => openModerationSection('roles') },
+    { label: 'Видача покарань', icon: '⚖️', action: () => openModerationSection('punishments') }
+  ]
+  if (isAdminOrHigher.value) {
+    items.push({ divider: true })
+    items.push({ label: 'Масова розсилка', icon: '📢', action: () => openBroadcastModal() })
+  }
+  return {
+    id: 'moderation',
+    label: 'Модерація',
+    icon: '🛡️',
+    subItems: items
+  }
+})
+
+const activeFlyoutItem = computed(() => {
+  if (hoveredMenu.value === 'moderation' && canModerate.value) {
+    return moderationFlyoutItem.value
+  }
+  return menuItems.find((item) => item.id === hoveredMenu.value) || null
+})
 
 const openAuth = (tab = 'login') => {
   authInitialTab.value = tab
@@ -230,17 +303,22 @@ onUnmounted(() => {
           <span class="link-text">Форум</span>
         </button>
 
-        <!-- Кнопка «Модерація» для Адміністратора і вище -->
-        <button
-          v-if="isAdminOrHigher"
-          type="button"
-          class="sidebar-link moderation-direct-btn"
-          @mouseenter="hoveredMenu = null"
-          @click="handleItemClick(() => (showModerationModal = true))"
+        <!-- Кнопка «Модерація» з виїзним підменю вправо -->
+        <div
+          v-if="canModerate"
+          class="nav-item-wrap"
+          @mouseenter="hoveredMenu = 'moderation'"
         >
-          <span class="link-icon">🛡️</span>
-          <span class="link-text">Модерація</span>
-        </button>
+          <button
+            type="button"
+            class="sidebar-link moderation-direct-btn"
+            :class="{ active: hoveredMenu === 'moderation' }"
+            @click="handleItemClick(() => openModerationSection('roles'))"
+          >
+            <span class="link-icon">🛡️</span>
+            <span class="link-text">Модерація</span>
+          </button>
+        </div>
       </nav>
     </div>
 
@@ -364,7 +442,7 @@ onUnmounted(() => {
     @click="mobileSidebarOpen = false"
   ></div>
 
-  <!-- Модальне вікно входу / реєстрації -->
+  <!-- Модальні вікна -->
   <Teleport to="body">
     <AuthModal
       v-if="showAuthModal"
@@ -375,8 +453,57 @@ onUnmounted(() => {
     <ModerationModal
       v-if="showModerationModal"
       :is-open="showModerationModal"
+      :initial-tab="moderationInitialTab"
       @close="showModerationModal = false"
     />
+
+    <!-- Модальне вікно «Масова розсилка» -->
+    <div
+      v-if="showBroadcastModal"
+      class="broadcast-overlay"
+      @click.self="showBroadcastModal = false"
+    >
+      <div class="broadcast-card">
+        <div class="broadcast-head">
+          <h3>📢 Масова розсилка сповіщень</h3>
+          <button type="button" class="broadcast-close" @click="showBroadcastModal = false">✕</button>
+        </div>
+
+        <p class="broadcast-hint">
+          Повідомлення з'явиться у розділі <strong>«Сповіщення» (🔔)</strong> у всіх зареєстрованих користувачів сайту Chess.ua.
+        </p>
+
+        <form @submit.prevent="handleSendBroadcast" class="broadcast-form">
+          <textarea
+            v-model="broadcastText"
+            rows="4"
+            placeholder="Наприклад: У суботу о 19:00 стартує відкритий турнір з бліцу на Chess.ua!"
+            required
+          ></textarea>
+
+          <div v-if="broadcastFeedback" class="broadcast-status">
+            {{ broadcastFeedback }}
+          </div>
+
+          <div class="broadcast-actions">
+            <button
+              type="button"
+              class="btn-dark-full"
+              @click="showBroadcastModal = false"
+            >
+              Скасувати
+            </button>
+            <button
+              type="submit"
+              class="btn-green-full"
+              :disabled="isSendingBroadcast || !broadcastText.trim()"
+            >
+              {{ isSendingBroadcast ? 'Надсилання...' : 'Надіслати всім' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </Teleport>
 </template>
 
@@ -465,7 +592,8 @@ onUnmounted(() => {
   color: #fbbf24;
 }
 
-.moderation-direct-btn:hover {
+.moderation-direct-btn:hover,
+.moderation-direct-btn.active {
   background-color: rgba(245, 158, 11, 0.14);
   color: #fde68a;
 }
@@ -637,14 +765,19 @@ onUnmounted(() => {
   color: #ffffff;
   border: none;
   border-radius: 6px;
-  padding: 7px;
+  padding: 7px 12px;
   font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
 }
 
-.btn-green-full:hover {
+.btn-green-full:hover:not(:disabled) {
   background: #95bb4a;
+}
+
+.btn-green-full:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn-dark-full {
@@ -652,7 +785,7 @@ onUnmounted(() => {
   color: #e5e7eb;
   border: 1px solid #45423e;
   border-radius: 6px;
-  padding: 6px;
+  padding: 6px 12px;
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
@@ -696,6 +829,96 @@ onUnmounted(() => {
 .mini-icon-btn.danger:hover {
   background: rgba(239, 68, 68, 0.2);
   color: #f87171;
+}
+
+/* Модалка масової розсилки */
+.broadcast-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3400;
+  padding: 16px;
+}
+
+.broadcast-card {
+  background: #262421;
+  border: 1px solid #3c3a37;
+  border-radius: 10px;
+  width: 100%;
+  max-width: 440px;
+  padding: 18px 20px;
+  color: #ffffff;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+}
+
+.broadcast-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.broadcast-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.broadcast-close {
+  background: transparent;
+  border: none;
+  color: #989795;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.broadcast-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #bababa;
+  line-height: 1.45;
+}
+
+.broadcast-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.broadcast-form textarea {
+  width: 100%;
+  background: #1a1917;
+  border: 1px solid #3c3a37;
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: #ffffff;
+  font-size: 13.5px;
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.broadcast-form textarea:focus {
+  border-color: #81b64c;
+}
+
+.broadcast-status {
+  background: rgba(129, 182, 76, 0.18);
+  border: 1px solid #81b64c;
+  color: #d9f99d;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.broadcast-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .mobile-topbar {

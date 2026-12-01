@@ -1083,36 +1083,45 @@ const getLevelLabel = (lvl) => {
 }
 
 const myLevel = computed(() => getRoleLevel(currentUser.value))
-const isForumStaff = computed(() => {
-  if (!currentUser.value) return false
-  if (currentUser.value.nickname?.toLowerCase() === 'yurii_kondratskyi') return true
-  return myLevel.value >= 8
+
+// Рівень ролі "Адміністратор" із ROLES_HIERARCHY (fallback = 9)
+const adminMinLevel = computed(() => {
+  const adminRole = ROLES_HIERARCHY.find((r) => r.id === 'admin')
+  return adminRole ? adminRole.level : 9
 })
 
-const canConfigureNodes = computed(() => isForumStaff.value)
-const canPinTopics = computed(() => isForumStaff.value)
+// Створення, редагування та видалення розділів і підрозділів — лише від Адміністратора і вище
+const isAdminOrHigher = computed(() => {
+  if (!currentUser.value || isCurrentUserMuted.value) return false
+  return myLevel.value >= adminMinLevel.value
+})
 
+const canConfigureNodes = computed(() => isAdminOrHigher.value)
+const canPinTopics = computed(() => isAdminOrHigher.value)
+
+// Теми: автор (від "Без розряду") може редагувати й видаляти свої, Адміністратор і вище — будь-які
 const canEditTopic = (topic) => {
   if (!currentUser.value || !topic) return false
-  if (isForumStaff.value) return true
+  if (isAdminOrHigher.value) return true
   return topic.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
 }
 
 const canDeleteTopic = (topic) => {
   if (!currentUser.value || !topic) return false
-  if (isForumStaff.value) return true
+  if (isAdminOrHigher.value) return true
   return topic.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
 }
 
+// Відповіді (дописи): автор (від "Без розряду") може редагувати й видаляти свої, Адміністратор і вище — будь-які
 const canEditReply = (reply) => {
   if (!currentUser.value || !reply) return false
-  if (isForumStaff.value) return true
+  if (isAdminOrHigher.value) return true
   return reply.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
 }
 
 const canDeleteReply = (reply) => {
   if (!currentUser.value || !reply) return false
-  if (isForumStaff.value) return true
+  if (isAdminOrHigher.value) return true
   return reply.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
 }
 
@@ -1147,16 +1156,15 @@ const activeTopic = computed(() =>
 
 const canCreateSubforumHere = computed(() => {
   if (!currentUser.value || isCurrentUserMuted.value) return false
-  if (isForumStaff.value) return true
-  if (!activeNode.value) return false
-  if (activeNode.value.allowSubforums === false) return false
-  const minLvl = activeNode.value.minSubforumLevel ?? 10
+  if (isAdminOrHigher.value) return true
+  if (!activeNode.value || activeNode.value.allowSubforums === false) return false
+  const minLvl = Math.max(adminMinLevel.value, activeNode.value.minSubforumLevel ?? adminMinLevel.value)
   return myLevel.value >= minLvl
 })
 
 const canCreateTopicHere = computed(() => {
   if (!activeNode.value || !currentUser.value || isCurrentUserMuted.value) return false
-  if (isForumStaff.value) return true
+  if (isAdminOrHigher.value) return true
   if (activeNode.value.allowTopics === false) return false
   const minLvl = activeNode.value.minTopicLevel ?? 1
   return myLevel.value >= minLvl
@@ -1339,7 +1347,7 @@ const nodeForm = reactive({
   title: '',
   description: '',
   allowSubforums: true,
-  minSubforumLevel: 10,
+  minSubforumLevel: 9,
   allowTopics: true,
   minTopicLevel: 1
 })
@@ -1350,7 +1358,7 @@ const openCreateNodeModal = () => {
   nodeForm.title = ''
   nodeForm.description = ''
   nodeForm.allowSubforums = true
-  nodeForm.minSubforumLevel = 10
+  nodeForm.minSubforumLevel = adminMinLevel.value
   nodeForm.allowTopics = true
   nodeForm.minTopicLevel = 1
   isNodeModalOpen.value = true
@@ -1362,7 +1370,7 @@ const openEditNodeModal = (node) => {
   nodeForm.title = node.title
   nodeForm.description = node.description || ''
   nodeForm.allowSubforums = node.allowSubforums !== false
-  nodeForm.minSubforumLevel = node.minSubforumLevel ?? 10
+  nodeForm.minSubforumLevel = node.minSubforumLevel ?? adminMinLevel.value
   nodeForm.allowTopics = node.allowTopics !== false
   nodeForm.minTopicLevel = node.minTopicLevel ?? 1
   isNodeModalOpen.value = true

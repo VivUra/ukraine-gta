@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import {
   ROLES_HIERARCHY,
   EXTRA_BADGES,
@@ -12,12 +12,14 @@ import {
 import { currentUser, assignUserRoles, punishUser, unpunishUser } from '../utils/storage.js'
 import { allUsersList, initForumListeners } from '../forumStore.js'
 
-defineProps({
-  isOpen: { type: Boolean, default: false }
+const props = defineProps({
+  isOpen: { type: Boolean, default: false },
+  initialTab: { type: String, default: 'roles' }
 })
 
 const emit = defineEmits(['close'])
 
+const activeModTab = ref(props.initialTab || 'roles')
 const searchQuery = ref('')
 const selectedUserId = ref('')
 const selectedRoles = ref(['unranked'])
@@ -27,6 +29,22 @@ const punishType = ref('mute')
 const punishDuration = ref(60)
 const punishReason = ref('')
 const statusToast = ref('')
+
+watch(
+  () => props.initialTab,
+  (val) => {
+    if (val) activeModTab.value = val
+  }
+)
+
+watch(
+  () => props.isOpen,
+  (open) => {
+    if (open && props.initialTab) {
+      activeModTab.value = props.initialTab
+    }
+  }
+)
 
 onMounted(() => {
   initForumListeners()
@@ -117,6 +135,25 @@ const handleRemovePunishment = async (type) => {
         <button type="button" class="mod-close-btn" @click="$emit('close')">✕</button>
       </div>
 
+      <div class="mod-tabs-bar">
+        <button
+          type="button"
+          class="mod-tab-btn"
+          :class="{ active: activeModTab === 'roles' }"
+          @click="activeModTab = 'roles'"
+        >
+          👑 Видача ролей
+        </button>
+        <button
+          type="button"
+          class="mod-tab-btn"
+          :class="{ active: activeModTab === 'punishments' }"
+          @click="activeModTab = 'punishments'"
+        >
+          ⚖️ Видача покарань
+        </button>
+      </div>
+
       <div v-if="statusToast" class="mod-toast">
         ✓ {{ statusToast }}
       </div>
@@ -186,8 +223,8 @@ const handleRemovePunishment = async (type) => {
               </div>
             </div>
 
-            <!-- Блок 1: Видача кількох ролей одночасно -->
-            <div class="mod-section-box">
+            <!-- Вкладка 1: Видача ролей -->
+            <div v-if="activeModTab === 'roles'" class="mod-section-box">
               <h4>1. Основні ролі та розряди (можна обрати декілька)</h4>
               <div class="roles-checkbox-grid">
                 <label
@@ -231,9 +268,9 @@ const handleRemovePunishment = async (type) => {
               </button>
             </div>
 
-            <!-- Блок 2: Бан / Мут -->
-            <div class="mod-section-box">
-              <h4>3. Обмеження (Мут / Бан)</h4>
+            <!-- Вкладка 2: Видача покарань -->
+            <div v-else class="mod-section-box">
+              <h4>Обмеження (Мут / Бан)</h4>
               <div class="punish-form-grid">
                 <select v-model="punishType">
                   <option value="mute">🔇 Мут (заборона писати)</option>
@@ -340,6 +377,34 @@ const handleRemovePunishment = async (type) => {
   height: 32px;
   border-radius: 6px;
   cursor: pointer;
+}
+
+.mod-tabs-bar {
+  display: flex;
+  background: #1a1917;
+  border-bottom: 1px solid #312e2b;
+  padding: 0 16px;
+  gap: 8px;
+}
+
+.mod-tab-btn {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: #989795;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mod-tab-btn:hover {
+  color: #ffffff;
+}
+
+.mod-tab-btn.active {
+  color: #ffffff;
+  border-bottom-color: #81b64c;
 }
 
 .mod-toast {
@@ -559,6 +624,7 @@ const handleRemovePunishment = async (type) => {
   color: #ffffff;
   font-size: 13px;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .punish-btns-row {
