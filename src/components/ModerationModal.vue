@@ -10,7 +10,7 @@ import {
   getExtraBadgeInfo
 } from '../rolesConfig.js'
 import { currentUser, assignUserRoles, punishUser, unpunishUser } from '../utils/storage.js'
-import { allUsersList, initForumListeners } from '../forumStore.js'
+import { allUsersList, initForumListeners, deleteUserAccount } from '../forumStore.js'
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false },
@@ -29,6 +29,10 @@ const punishType = ref('mute')
 const punishDuration = ref(60)
 const punishReason = ref('')
 const statusToast = ref('')
+
+// Підтвердження видалення акаунту (лише для Головного розробника)
+const deleteConfirmNick = ref('')
+const isDeletingUser = ref(false)
 
 watch(
   () => props.initialTab,
@@ -53,6 +57,13 @@ onMounted(() => {
 const hasAccess = computed(() => canAccessModeration(currentUser.value))
 const myLevel = computed(() => getRoleLevel(currentUser.value))
 
+// Перевірка виключно на роль «Головний розробник» (lead_dev, level 14)
+const isLeadDeveloper = computed(() => {
+  if (!currentUser.value) return false
+  const roles = normalizeUserRoles(currentUser.value)
+  return roles.includes('lead_dev') || myLevel.value >= 14
+})
+
 const filteredUsers = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   return allUsersList.value.filter(
@@ -64,11 +75,21 @@ const selectedUser = computed(() =>
   allUsersList.value.find((u) => u.id === selectedUserId.value) || null
 )
 
+const canDeleteSelectedUser = computed(() => {
+  if (!isLeadDeveloper.value || !selectedUser.value) return false
+  if (selectedUser.value.nickname?.toLowerCase() === currentUser.value?.nickname?.toLowerCase()) {
+    return false
+  }
+  const targetRoles = normalizeUserRoles(selectedUser.value)
+  return !targetRoles.includes('lead_dev')
+})
+
 const selectUserForMod = (user) => {
   selectedUserId.value = user.id
   selectedRoles.value = normalizeUserRoles(user)
   selectedBadges.value = Array.isArray(user.extraBadges) ? [...user.extraBadges] : []
   punishReason.value = ''
+  deleteConfirmNick.value = ''
 }
 
 const toggleRole = (roleId) => {
@@ -121,6 +142,32 @@ const handleRemovePunishment = async (type) => {
   if (!selectedUser.value || !hasAccess.value) return
   await unpunishUser(selectedUser.value.id, type)
   showSuccess(type === 'ban' ? 'Бан знято!' : 'Мут знято!')
+}
+
+const handleDeleteAccount = async () => {
+  if (!canDeleteSelectedUser.value || !selectedUser.value || isDeletingUser.value) return
+
+  const targetNick = selectedUser.value.nickname
+  if (deleteConfirmNick.value.trim() !== targetNick) {
+    alert(`Для підтвердження введіть точний нікнейм гравця: ${targetNick}`)
+    return
+  }
+
+  if (!confirm(`Ви дійсно хочете НАЗАВЖДИ видалити акаунт «${targetNick}»? Цю дію неможливо скасувати!`)) {
+    return
+  }
+
+  isDeletingUser.value = true
+  try {
+    await deleteUserAccount(selectedUser.value.id)
+    selectedUserId.value = ''
+    deleteConfirmNick.value = ''
+    showSuccess(`Акаунт гравця ${targetNick} назавжди видалено з платформи.`)
+  } catch (err) {
+    alert(err?.message || 'Помилка під час видалення акаунту.')
+  } finally {
+    isDeletingUser.value = false
+  }
 }
 </script>
 
@@ -268,54 +315,88 @@ const handleRemovePunishment = async (type) => {
               </button>
             </div>
 
-            <!-- Вкладка 2: Видача покарань -->
-            <div v-else class="mod-section-box">
-              <h4>Обмеження (Мут / Бан)</h4>
-              <div class="punish-form-grid">
-                <select v-model="punishType">
-                  <option value="mute">🔇 Мут (заборона писати)</option>
-                  <option value="ban">⛔ Бан (блокування доступу)</option>
-                </select>
+            <!-- Вкладка 2: Видача покарань та видалення акаунту -->
+            <template v-else>
+              <div class="mod-section-box">
+                <h4>Обмеження (Мут / Бан)</h4>
+                <div class="punish-form-grid">
+                  <select v-model="punishType">
+                    <option value="mute">🔇 Мут (заборона писати)</option>
+                    <option value="ban">⛔ Бан (блокування доступу)</option>
+                  </select>
 
-                <select v-model.number="punishDuration">
-                  <option :value="15">15 хвилин</option>
-                  <option :value="60">1 година</option>
-                  <option :value="1440">24 години</option>
-                  <option :value="10080">7 днів</option>
-                  <option :value="43200">30 днів</option>
-                  <option :value="0">Назавжди (перманентно)</option>
-                </select>
+                  <select v-model.number="punishDuration">
+                    <option :value="15">15 хвилин</option>
+                    <option :value="60">1 година</option>
+                    <option :value="1440">24 години</option>
+                    <option :value="10080">7 днів</option>
+                    <option :value="43200">30 днів</option>
+                    <option :value="0">Назавжди (перманентно)</option>
+                  </select>
+                </div>
+
+                <input
+                  v-model="punishReason"
+                  type="text"
+                  class="mod-reason-input"
+                  placeholder="Причина покарання..."
+                />
+
+                <div class="punish-btns-row">
+                  <button type="button" class="btn-mod-danger" @click="handleApplyPunishment">
+                    Застосувати покарання
+                  </button>
+                  <button
+                    v-if="selectedUser.muteUntil > Date.now()"
+                    type="button"
+                    class="btn-mod-secondary"
+                    @click="handleRemovePunishment('mute')"
+                  >
+                    Зняти мут
+                  </button>
+                  <button
+                    v-if="selectedUser.banUntil > Date.now()"
+                    type="button"
+                    class="btn-mod-secondary"
+                    @click="handleRemovePunishment('ban')"
+                  >
+                    Зняти бан
+                  </button>
+                </div>
               </div>
 
-              <input
-                v-model="punishReason"
-                type="text"
-                class="mod-reason-input"
-                placeholder="Причина покарання..."
-              />
+              <!-- Небезпечна зона: тільки для Головного розробника -->
+              <div v-if="isLeadDeveloper" class="mod-section-box danger-zone-box">
+                <h4>🗑️ Видалення акаунту (Тільки Головний розробник)</h4>
 
-              <div class="punish-btns-row">
-                <button type="button" class="btn-mod-danger" @click="handleApplyPunishment">
-                  Застосувати покарання
-                </button>
-                <button
-                  v-if="selectedUser.muteUntil > Date.now()"
-                  type="button"
-                  class="btn-mod-secondary"
-                  @click="handleRemovePunishment('mute')"
-                >
-                  Зняти мут
-                </button>
-                <button
-                  v-if="selectedUser.banUntil > Date.now()"
-                  type="button"
-                  class="btn-mod-secondary"
-                  @click="handleRemovePunishment('ban')"
-                >
-                  Зняти бан
-                </button>
+                <p v-if="!canDeleteSelectedUser" class="danger-zone-note">
+                  Неможливо видалити власний акаунт або акаунт іншого Головного розробника.
+                </p>
+
+                <template v-else>
+                  <p class="danger-zone-note">
+                    Акаунт <strong>{{ selectedUser.nickname }}</strong> буде безповоротно видалено з бази гравців. Для підтвердження введіть нікнейм нижче:
+                  </p>
+
+                  <div class="delete-account-row">
+                    <input
+                      v-model="deleteConfirmNick"
+                      type="text"
+                      class="mod-reason-input"
+                      :placeholder="`Введіть: ${selectedUser.nickname}`"
+                    />
+                    <button
+                      type="button"
+                      class="btn-mod-hard-delete"
+                      :disabled="isDeletingUser || deleteConfirmNick.trim() !== selectedUser.nickname"
+                      @click="handleDeleteAccount"
+                    >
+                      {{ isDeletingUser ? 'Видалення...' : 'Видалити акаунт' }}
+                    </button>
+                  </div>
+                </template>
               </div>
-            </div>
+            </template>
           </template>
         </div>
       </div>
@@ -655,12 +736,61 @@ const handleRemovePunishment = async (type) => {
   cursor: pointer;
 }
 
+/* Небезпечна зона видалення акаунту */
+.danger-zone-box {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(127, 29, 29, 0.14);
+}
+
+.danger-zone-box h4 {
+  color: #fca5a5;
+}
+
+.danger-zone-note {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: #d1d5db;
+  line-height: 1.45;
+}
+
+.delete-account-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-mod-hard-delete {
+  background: #b91c1c;
+  color: #ffffff;
+  border: 1px solid #ef4444;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.btn-mod-hard-delete:hover:not(:disabled) {
+  background: #dc2626;
+}
+
+.btn-mod-hard-delete:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 @media (max-width: 760px) {
   .mod-body-grid {
     grid-template-columns: 1fr;
   }
   .roles-checkbox-grid {
     grid-template-columns: 1fr;
+  }
+  .delete-account-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 </style>

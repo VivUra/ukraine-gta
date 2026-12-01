@@ -708,3 +708,8 @@ export const notifyRoleAssigned = async (
     profileNick: targetUser.nickname
   })
 }
+
+export const deleteUserAccount = async (targetUserId) => {
+  if (!targetUserId) throw new Error('Не вказано ID користувача.')
+  await deleteDoc(doc(db, USERS_COLLECTION, targetUserId))
+}
