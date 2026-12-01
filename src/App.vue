@@ -14,6 +14,7 @@ import SystemRequirements from './components/SystemRequirements.vue'
 import NewsSection from './components/NewsSection.vue'
 import Footer from './components/Footer.vue'
 import Forum from './components/Forum.vue'
+import ClubsView from './components/ClubsView.vue'
 import UserProfileView from './components/UserProfileView.vue'
 
 const resolveRouteFromUrl = () => {
@@ -24,6 +25,7 @@ const resolveRouteFromUrl = () => {
   }
   if (path.startsWith('/play/bots')) return { page: 'bots', nick: '', gameId: '' }
   if (path.startsWith('/forum')) return { page: 'forum', nick: '', gameId: '' }
+  if (path.startsWith('/clubs')) return { page: 'clubs', nick: '', gameId: '' }
   if (path.startsWith('/member/')) {
     return {
       page: 'profile',
@@ -63,9 +65,11 @@ const navigateTo = (page, param = '') => {
     const targetPath =
       page === 'forum'
         ? '/forum'
-        : page === 'bots'
-          ? '/play/bots'
-          : '/'
+        : page === 'clubs'
+          ? '/clubs'
+          : page === 'bots'
+            ? '/play/bots'
+            : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -161,6 +165,7 @@ onUnmounted(() => {
       :active-page="currentPage"
       @open-home="navigateTo('home')"
       @open-forum="navigateTo('forum')"
+      @open-clubs="navigateTo('clubs')"
       @open-profile="(nick) => navigateTo('profile', nick)"
       @start-game="navigateTo('online')"
       @open-online="navigateTo('online')"
@@ -232,6 +237,11 @@ onUnmounted(() => {
       <!-- Форум шахової спільноти -->
       <main v-else-if="currentPage === 'forum'" class="app-main forum-main-wrap">
         <Forum @open-home="navigateTo('home')" />
+      </main>
+
+      <!-- Шахові клуби (/clubs) -->
+      <main v-else-if="currentPage === 'clubs'" class="app-main">
+        <ClubsView />
       </main>
 
       <Footer

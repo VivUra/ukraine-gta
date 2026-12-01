@@ -33,6 +33,7 @@ export const profilePosts = ref([])
 export const allNotifications = ref([])
 export const allConversations = ref([])
 export const allConversationMessages = ref([])
+export const allClubs = ref([])
 export const allUsersList = ref([])
 export const usersByNick = ref({})
 export const isForumLoading = ref(true)
@@ -109,6 +110,14 @@ export const initForumListeners = () => {
   const convMsgsQuery = query(collection(db, 'conversation_messages'), orderBy('createdAt', 'asc'))
   onSnapshot(convMsgsQuery, (snapshot) => {
     allConversationMessages.value = snapshot.docs.map((d) => ({
+      id: d.id,
+      ...d.data()
+    }))
+  })
+
+  const clubsQuery = query(collection(db, 'clubs'), orderBy('createdAt', 'desc'))
+  onSnapshot(clubsQuery, (snapshot) => {
+    allClubs.value = snapshot.docs.map((d) => ({
       id: d.id,
       ...d.data()
     }))
@@ -712,4 +721,250 @@ export const notifyRoleAssigned = async (
 export const deleteUserAccount = async (targetUserId) => {
   if (!targetUserId) throw new Error('Не вказано ID користувача.')
   await deleteDoc(doc(db, USERS_COLLECTION, targetUserId))
+}
+
+// ==========================================
+// ШАХОВІ КЛУБИ (CLUBS)
+// ==========================================
+export const createClub = async ({
+  name,
+  description = '',
+  emblemUrl = '',
+  isPrivate = false,
+  ownerNickname,
+  ownerAvatar = ''
+}) => {
+  const cleanName = (name || '').trim()
+  if (!cleanName) throw new Error('Введіть назву клубу.')
+  if (!ownerNickname) throw new Error('Увійдіть в акаунт, щоб створити клуб.')
+
+  const ownerLower = ownerNickname.toLowerCase()
+  const nowStr = new Date().toLocaleString('uk-UA', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  })
+
+  const docRef = await addDoc(collection(db, 'clubs'), {
+    name: cleanName,
+    description: (description || '').trim(),
+    emblemUrl: (emblemUrl || '').trim(),
+    isPrivate: Boolean(isPrivate),
+    owner: ownerNickname,
+    ownerLower,
+    members: [
+      {
+        nickname: ownerNickname,
+        nickLower: ownerLower,
+        avatar: ownerAvatar,
+        role: 'owner',
+        joinedAt: nowStr
+      }
+    ],
+    membersLower: [ownerLower],
+    pendingRequests: [],
+    messages: [],
+    createdDateText: nowStr,
+    createdAt: serverTimestamp()
+  })
+
+  return docRef.id
+}
+
+export const updateClubSettings = async (clubId, { name, description, emblemUrl, isPrivate }) => {
+  if (!clubId) return
+  const cleanName = (name || '').trim()
+  if (!cleanName) throw new Error('Назва клубу не може бути порожньою.')
+
+  await updateDoc(doc(db, 'clubs', clubId), {
+    name: cleanName,
+    description: (description || '').trim(),
+    emblemUrl: (emblemUrl || '').trim(),
+    isPrivate: Boolean(isPrivate)
+  })
+}
+
+export const deleteClub = async (clubId) => {
+  if (!clubId) return
+  await deleteDoc(doc(db, 'clubs', clubId))
+}
+
+export const joinOrRequestClub = async (clubId, user) => {
+  if (!clubId || !user?.nickname) return
+  const club = allClubs.value.find((c) => c.id === clubId)
+  if (!club) return
+
+  const nickLower = user.nickname.toLowerCase()
+  if ((club.membersLower || []).includes(nickLower)) return
+
+  const nowStr = new Date().toLocaleString('uk-UA', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  })
+
+  if (club.isPrivate) {
+    const alreadyPending = (club.pendingRequests || []).some((r) => r.nickLower === nickLower)
+    if (alreadyPending) return
+
+    const nextPending = [
+      ...(club.pendingRequests || []),
+      {
+        nickname: user.nickname,
+        nickLower,
+        avatar: user.avatarUrl || '',
+        dateText: nowStr
+      }
+    ]
+    await updateDoc(doc(db, 'clubs', clubId), { pendingRequests: nextPending })
+
+    await sendNotification({
+      targetNickLower: club.ownerLower,
+      actorNickname: user.nickname,
+      actorAvatar: user.avatarUrl || '',
+      type: 'club',
+      text: `${user.nickname} подав(ла) заявку на вступ до закритого клубу «${club.name}»`
+    })
+  } else {
+    const nextMembers = [
+      ...(club.members || []),
+      {
+        nickname: user.nickname,
+        nickLower,
+        avatar: user.avatarUrl || '',
+        role: 'member',
+        joinedAt: nowStr
+      }
+    ]
+    await updateDoc(doc(db, 'clubs', clubId), {
+      members: nextMembers,
+      membersLower: arrayUnion(nickLower)
+    })
+  }
+}
+
+export const addMemberToClubByNick = async (clubId, targetNickname, actorNickname = '') => {
+  const clean = (targetNickname || '').trim()
+  if (!clean) throw new Error('Введіть нікнейм шахіста.')
+
+  const foundUser = usersByNick.value[clean.toLowerCase()]
+  if (!foundUser) throw new Error(`Шахіста «${clean}» не знайдено на платформі.`)
+
+  const club = allClubs.value.find((c) => c.id === clubId)
+  if (!club) return
+
+  const lower = foundUser.nickname.toLowerCase()
+  if ((club.membersLower || []).includes(lower)) {
+    throw new Error('Цей шахіст вже є учасником клубу.')
+  }
+
+  const nowStr = new Date().toLocaleString('uk-UA', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  })
+
+  const nextMembers = [
+    ...(club.members || []),
+    {
+      nickname: foundUser.nickname,
+      nickLower: lower,
+      avatar: foundUser.avatarUrl || '',
+      role: 'member',
+      joinedAt: nowStr
+    }
+  ]
+  const nextPending = (club.pendingRequests || []).filter((r) => r.nickLower !== lower)
+
+  await updateDoc(doc(db, 'clubs', clubId), {
+    members: nextMembers,
+    membersLower: arrayUnion(lower),
+    pendingRequests: nextPending
+  })
+
+  await sendNotification({
+    targetNickLower: lower,
+    actorNickname: actorNickname || club.owner,
+    type: 'club',
+    text: `Вас додано до шахового клубу «${club.name}»!`
+  })
+}
+
+export const handleClubRequestDecision = async (clubId, targetNickLower, approve = true) => {
+  const club = allClubs.value.find((c) => c.id === clubId)
+  if (!club || !targetNickLower) return
+
+  const reqItem = (club.pendingRequests || []).find((r) => r.nickLower === targetNickLower)
+  const nextPending = (club.pendingRequests || []).filter((r) => r.nickLower !== targetNickLower)
+
+  if (approve && reqItem) {
+    const nowStr = new Date().toLocaleString('uk-UA', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    })
+    const nextMembers = [
+      ...(club.members || []),
+      {
+        nickname: reqItem.nickname,
+        nickLower: reqItem.nickLower,
+        avatar: reqItem.avatar || '',
+        role: 'member',
+        joinedAt: nowStr
+      }
+    ]
+    await updateDoc(doc(db, 'clubs', clubId), {
+      members: nextMembers,
+      membersLower: arrayUnion(reqItem.nickLower),
+      pendingRequests: nextPending
+    })
+    await sendNotification({
+      targetNickLower: reqItem.nickLower,
+      actorNickname: club.owner,
+      type: 'club',
+      text: `Вашу заявку до клубу «${club.name}» схвалено!`
+    })
+  } else {
+    await updateDoc(doc(db, 'clubs', clubId), {
+      pendingRequests: nextPending
+    })
+  }
+}
+
+export const removeMemberFromClub = async (clubId, targetNickLower) => {
+  const club = allClubs.value.find((c) => c.id === clubId)
+  if (!club || !targetNickLower || targetNickLower === club.ownerLower) return
+
+  const nextMembers = (club.members || []).filter((m) => m.nickLower !== targetNickLower)
+  const nextLower = (club.membersLower || []).filter((n) => n !== targetNickLower)
+
+  await updateDoc(doc(db, 'clubs', clubId), {
+    members: nextMembers,
+    membersLower: nextLower
+  })
+}
+
+export const postClubMessage = async (clubId, user, text) => {
+  const clean = (text || '').trim()
+  if (!clubId || !user?.nickname || !clean) return
+
+  const club = allClubs.value.find((c) => c.id === clubId)
+  if (!club) return
+
+  const msg = {
+    id: Date.now().toString(),
+    author: user.nickname,
+    authorAvatar: user.avatarUrl || '',
+    text: clean,
+    dateText: new Date().toLocaleString('uk-UA', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  }
+
+  await updateDoc(doc(db, 'clubs', clubId), {
+    messages: [...(club.messages || []), msg]
+  })
 }

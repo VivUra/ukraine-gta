@@ -22,6 +22,7 @@ defineProps({
 const emit = defineEmits([
   'open-home',
   'open-forum',
+  'open-clubs',
   'open-profile',
   'start-game',
   'open-online',
@@ -48,7 +49,7 @@ const canModerate = computed(() => canAccessModeration(currentUser.value))
 const isAdminOrHigher = computed(() => {
   if (!currentUser.value) return false
   const adminRole = ROLES_HIERARCHY.find((r) => r.id === 'admin')
-  const adminLvl = adminRole ? adminRole.level : 9
+  const adminLvl = adminRole ? adminRole.level : 10
   return getRoleLevel(currentUser.value) >= adminLvl
 })
 
@@ -145,6 +146,7 @@ const menuItems = [
     action: () => emit('open-forum'),
     subItems: [
       { label: 'Форуми шахістів', icon: '💬', action: () => emit('open-forum') },
+      { label: 'Клуби', icon: '🛡️', action: () => emit('open-clubs') },
       { label: 'Таблиці лідерів', icon: '🏅', action: () => emit('open-forum') },
       { label: 'Новини та статті', icon: '📰', action: () => emit('open-forum') }
     ]
@@ -280,7 +282,7 @@ onUnmounted(() => {
             class="sidebar-link"
             :class="{
               active:
-                (item.isForumTrigger && activePage === 'forum') ||
+                (item.isForumTrigger && (activePage === 'forum' || activePage === 'clubs')) ||
                 (item.id === 'play' && (activePage === 'bots' || activePage === 'online')) ||
                 hoveredMenu === item.id
             }"
