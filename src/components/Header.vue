@@ -26,6 +26,7 @@ const emit = defineEmits([
   'open-rules',
   'open-analysis',
   'open-stats',
+  'open-tournaments',
   'open-profile',
   'start-game',
   'open-online',
@@ -116,7 +117,7 @@ const menuItems = [
       { label: 'Зіграти з тренером', icon: '🎓', action: () => emit('open-bots') },
       { divider: true },
       { label: 'Статистика', icon: '📊', action: () => emit('open-stats') },
-      { label: 'Турніри', icon: '🏆', action: () => emit('open-forum') },
+      { label: 'Турніри', icon: '🏆', action: () => emit('open-tournaments') },
       { label: 'Історія партій', icon: '📜', action: () => emit('open-online') }
     ]
   },
@@ -169,9 +170,9 @@ const menuItems = [
     id: 'watch',
     label: 'Спостерігати',
     icon: '👁️',
-    action: () => emit('open-forum'),
+    action: () => emit('open-tournaments'),
     subItems: [
-      { label: 'Події та турніри', icon: '🏟️', action: () => emit('open-forum') },
+      { label: 'Події та турніри', icon: '🏟️', action: () => emit('open-tournaments') },
       { label: 'Стрімери', icon: '📡', action: () => emit('open-forum') }
     ]
   },
@@ -310,7 +311,12 @@ onUnmounted(() => {
                 (item.isForumTrigger && (activePage === 'forum' || activePage === 'clubs')) ||
                 (item.id === 'train' && activePage === 'analysis') ||
                 (item.id === 'other' && activePage === 'rules') ||
-                (item.id === 'play' && (activePage === 'bots' || activePage === 'online' || activePage === 'stats')) ||
+                (item.id === 'play' &&
+                  (activePage === 'bots' ||
+                    activePage === 'online' ||
+                    activePage === 'stats' ||
+                    activePage === 'tournaments')) ||
+                (item.id === 'watch' && activePage === 'tournaments') ||
                 hoveredMenu === item.id ||
                 mobileExpandedMenu === item.id
             }"
@@ -691,7 +697,6 @@ onUnmounted(() => {
   font-size: 16px;
 }
 
-/* Виїзне меню справа на всю висоту екрана (як на Chess.com) */
 .flyout-panel {
   position: fixed;
   top: 0;
@@ -918,7 +923,6 @@ onUnmounted(() => {
   color: #f87171;
 }
 
-/* Модалка масової розсилки */
 .broadcast-overlay {
   position: fixed;
   inset: 0;
