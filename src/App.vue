@@ -283,7 +283,7 @@ onUnmounted(() => {
       <main v-else-if="currentPage === 'tournaments'" class="app-main">
         <TournamentsView
           @open-profile="(nick) => navigateTo('profile', nick)"
-          @start-game="navigateTo('online')"
+          @start-game="(gameId) => navigateTo('online', gameId || '')"
         />
       </main>
 
