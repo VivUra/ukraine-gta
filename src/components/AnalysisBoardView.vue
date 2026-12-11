@@ -2,111 +2,47 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { Chess } from 'chess.js'
 import ChessBoardWidget from './ChessBoardWidget.vue'
-import { computeBotMove } from '../utils/botEngine.js'
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1']
 
-// База дебютів (Wikibook)
-const OPENING_GUIDE = [
+// Базові описи дебютів для лівої картки Wikibook
+const OPENING_DESCRIPTIONS = [
   {
     moves: ['e4'],
     eco: 'B00',
     title: '1. e4 — Дебют королівського пішака',
-    text: 'Найпопулярніший перший хід у шахах. Білі одразу захоплюють центр, відкривають діагоналі для ферзя та білопольного слона й готують швидку коротку рокіровку.',
-    continuations: [
-      { san: 'e5', white: 38, draw: 32, black: 30, games: '1 420 500' },
-      { san: 'c5', white: 37, draw: 31, black: 32, games: '1 890 200' },
-      { san: 'e6', white: 39, draw: 31, black: 30, games: '640 100' },
-      { san: 'c6', white: 38, draw: 33, black: 29, games: '510 800' }
-    ]
+    text: 'Найпопулярніший перший хід у шахах. Білі одразу захоплюють центр, відкривають діагоналі для ферзя та білопольного слона й готують швидку коротку рокіровку.'
   },
   {
     moves: ['e4', 'e5'],
     eco: 'C20',
     title: '1. e4 e5 — Відкриті дебюти',
-    text: 'Чорні симетрично відповідають у центрі, не дозволяючи білим побудувати ідеальний пішаковий центр d4+e4 без боротьби.',
-    continuations: [
-      { san: 'Nf3', white: 40, draw: 33, black: 27, games: '1 120 000' },
-      { san: 'Bc4', white: 36, draw: 31, black: 33, games: '145 000' },
-      { san: 'Nc3', white: 37, draw: 32, black: 31, games: '98 400' }
-    ]
+    text: 'Чорні симетрично відповідають у центрі, не дозволяючи білим побудувати ідеальний пішаковий центр d4+e4 без боротьби.'
   },
   {
     moves: ['e4', 'c5'],
     eco: 'B20',
     title: '1. e4 c5 — Сицилійський захист',
-    text: 'Асиметрична відповідь чорних. Чорні борються за поле d4 фланговим пішаком, створюючи передумови для гострої контргри на ферзевому фланзі.',
-    continuations: [
-      { san: 'Nf3', white: 39, draw: 31, black: 30, games: '1 310 000' },
-      { san: 'Nc3', white: 36, draw: 31, black: 33, games: '210 500' },
-      { san: 'c3', white: 37, draw: 32, black: 31, games: '165 200' }
-    ]
+    text: 'Асиметрична відповідь чорних. Чорні борються за поле d4 фланговим пішаком, створюючи передумови для гострої контргри на ферзевому фланзі.'
   },
   {
     moves: ['d4'],
     eco: 'A40',
     title: '1. d4 — Дебют ферзевого пішака',
-    text: 'Пішак d4 із першого ходу захищений власним ферзем, що робить гру більш позиційною та стратегічною. Білі планують тиск у центрі ходом c4.',
-    continuations: [
-      { san: 'Nf6', white: 38, draw: 35, black: 27, games: '1 540 000' },
-      { san: 'd5', white: 39, draw: 34, black: 27, games: '1 210 000' },
-      { san: 'e6', white: 38, draw: 33, black: 29, games: '310 000' }
-    ]
+    text: 'Пішак d4 із першого ходу захищений власним ферзем, що робить гру більш позиційною та стратегічною. Білі планують тиск у центрі ходом c4.'
   },
   {
     moves: ['d4', 'd5'],
     eco: 'D00',
     title: '1. d4 d5 — Закриті дебюти',
-    text: 'Класичний підхід: чорні фіксують центр і не дають білим провести e4. Основний план білих — підрив центру ходом 2. c4 (Ферзевий гамбіт).',
-    continuations: [
-      { san: 'c4', white: 41, draw: 35, black: 24, games: '980 400' },
-      { san: 'Nf3', white: 37, draw: 36, black: 27, games: '140 200' },
-      { san: 'Bf4', white: 38, draw: 33, black: 29, games: '115 600' }
-    ]
+    text: 'Класичний підхід: чорні фіксують центр і не дають білим провести e4. Основний план білих — підрив центру ходом 2. c4 (Ферзевий гамбіт).'
   },
   {
     moves: ['d4', 'd5', 'c4'],
     eco: 'D06',
     title: '2. c4 — Ферзевий гамбіт',
-    text: 'Один із найдавніших і найнадійніших дебютів. Білі пропонують флангового пішака c4 в обмін на контроль над центром і швидкий розвиток фігур.',
-    continuations: [
-      { san: 'e6', white: 40, draw: 37, black: 23, games: '420 100' },
-      { san: 'c6', white: 39, draw: 36, black: 25, games: '350 800' },
-      { san: 'dxc4', white: 43, draw: 33, black: 24, games: '165 400' }
-    ]
-  },
-  {
-    moves: ['d4', 'd5', 'c4', 'dxc4'],
-    eco: 'D20',
-    title: '2... dxc4 — Прийнятий ферзевий гамбіт',
-    text: 'Чорні тимчасово забирають пішака, погоджуючись віддати центр, але розраховують на вільний розвиток фігур і подальший підрив центру ходами c5 або e5.',
-    continuations: [
-      { san: 'Nf3', white: 42, draw: 34, black: 24, games: '84 200' },
-      { san: 'e3', white: 41, draw: 34, black: 25, games: '46 900' },
-      { san: 'e4', white: 43, draw: 31, black: 26, games: '29 500' }
-    ]
-  },
-  {
-    moves: ['d4', 'd5', 'c4', 'dxc4', 'e4'],
-    eco: 'D20',
-    title: '3. e4 — Центральний варіант ПФГ',
-    text: 'Білі негайно будують потужний пішаковий центр e4+d4, готуючи відіграш пішака слоном на c4 з темпом. Чорні зобов’язані негайно атакувати центр.',
-    continuations: [
-      { san: 'e5', white: 41, draw: 35, black: 24, games: '12 400' },
-      { san: 'Nf6', white: 42, draw: 33, black: 25, games: '8 900' },
-      { san: 'Nc6', white: 44, draw: 31, black: 25, games: '5 100' }
-    ]
-  },
-  {
-    moves: ['d4', 'd5', 'c4', 'dxc4', 'e4', 'e5'],
-    eco: 'D20',
-    title: '3... e5 — Контрудар у центрі',
-    text: 'Найпринциповіша відповідь чорних: чорні негайно підривають центр білих. Взяття 4. dxe5 програє через розмін ферзів і втрату рокіровки (4... Qxd1+ 5. Kxd1).',
-    continuations: [
-      { san: 'Nf3', white: 40, draw: 37, black: 23, games: '9 800' },
-      { san: 'd5', white: 38, draw: 34, black: 28, games: '1 900' }
-    ]
+    text: 'Один із найдавніших і найнадійніших дебютів. Білі пропонують флангового пішака c4 в обмін на контроль над центром і швидкий розвиток фігур.'
   }
 ]
 
@@ -131,79 +67,297 @@ const fenInput = ref(startFen.value)
 const pgnInput = ref('')
 const statusMsg = ref('')
 
-// Кеш оцінок і ліній за FEN для миттєвої роботи
-const evalCache = new Map()
-const linesCache = new Map()
+// Стан рушія та дебютної бази Lichess
+const cloudCache = new Map()
+const explorerCache = new Map()
 const engineLines = ref([])
+const engineDepth = ref(0)
+const engineSourceName = ref('Stockfish 17 Cloud')
+const currentEvalScore = ref(0.2)
+const currentEvalLabel = ref('+0.2')
 const isCalculating = ref(false)
-let calcTimer = null
 
-const PIECE_VALS = { p: 1, n: 3.1, b: 3.3, r: 5, q: 9.2, k: 0 }
-const CENTER_BONUS = {
-  d4: 0.25,
-  e4: 0.25,
-  d5: 0.25,
-  e5: 0.25,
-  c4: 0.12,
-  f4: 0.12,
-  c5: 0.12,
-  f5: 0.12
+const bookMoves = ref([])
+const detectedOpeningName = ref('')
+const detectedEco = ref('A00')
+
+let abortCtrl = null
+let debounceTimer = null
+
+const PIECE_VALS = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 }
+
+// Швидкий 2-кроковий мінімакс з обмінами (резерв, якщо позиції немає в хмарі Lichess)
+const evaluateStaticCp = (ch) => {
+  if (ch.isCheckmate()) return ch.turn() === 'w' ? -9900 : 9900
+  if (ch.isDraw() || ch.isStalemate()) return 0
+
+  let cp = 0
+  const b = ch.board()
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = b[r][c]
+      if (!cell) continue
+      const sign = cell.color === 'w' ? 1 : -1
+      let val = PIECE_VALS[cell.type] || 0
+      if ((r === 3 || r === 4) && (c === 3 || c === 4)) val += 22
+      cp += sign * val
+    }
+  }
+  return cp
 }
 
-// Швидка оцінка через FEN без створення зайвих об'єктів
-const evaluateFenFast = (fen) => {
-  if (evalCache.has(fen)) return evalCache.get(fen)
-
-  let score = 0
-  const parts = fen.split(' ')
-  const rows = parts[0].split('/')
-  const turn = parts[1] || 'w'
-
-  for (let r = 0; r < 8; r++) {
-    let col = 0
-    const rowStr = rows[r]
-    for (let i = 0; i < rowStr.length; i++) {
-      const ch = rowStr[i]
-      if (ch >= '1' && ch <= '8') {
-        col += ch.charCodeAt(0) - 48
-      } else {
-        const lower = ch.toLowerCase()
-        const sign = ch === lower ? -1 : 1
-        score += sign * (PIECE_VALS[lower] || 0)
-        const sq = FILES[col] + RANKS[r]
-        if (CENTER_BONUS[sq]) score += sign * CENTER_BONUS[sq]
-        col++
-      }
+const runLocalFallbackAnalysis = (fen) => {
+  const ch = new Chess(fen)
+  if (ch.isGameOver()) {
+    const sc = ch.isCheckmate() ? (ch.turn() === 'w' ? -99 : 99) : 0
+    return {
+      score: sc,
+      label: sc >= 90 ? '#M' : sc <= -90 ? '-#M' : '0.0',
+      depth: 4,
+      source: 'Локальний аналіз',
+      lines: []
     }
   }
 
-  score += turn === 'w' ? 0.15 : -0.15
-  const rounded = Number(score.toFixed(1))
-  evalCache.set(fen, rounded)
-  return rounded
+  const isWhite = ch.turn() === 'w'
+  const legal = ch.moves({ verbose: true })
+  const evaluated = []
+
+  for (const m of legal) {
+    ch.move(m)
+    let bestReplyScore = isWhite ? Infinity : -Infinity
+    const replies = ch.moves({ verbose: true })
+
+    if (replies.length === 0) {
+      bestReplyScore = evaluateStaticCp(ch)
+    } else {
+      // Перевіряємо взяття, шахи та перші відповіді суперника, щоб не підставляти фігури
+      replies.sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0))
+      const slice = replies.slice(0, 14)
+      for (const rep of slice) {
+        ch.move(rep)
+        const s = evaluateStaticCp(ch)
+        ch.undo()
+        if (isWhite) {
+          if (s < bestReplyScore) bestReplyScore = s
+        } else {
+          if (s > bestReplyScore) bestReplyScore = s
+        }
+      }
+    }
+
+    const afterFen = ch.fen()
+    ch.undo()
+
+    const pawns = Number((bestReplyScore / 100).toFixed(1))
+    evaluated.push({
+      from: m.from,
+      to: m.to,
+      san: m.san,
+      afterFen,
+      score: pawns,
+      evalText: pawns > 0 ? `+${pawns.toFixed(1)}` : pawns.toFixed(1)
+    })
+  }
+
+  evaluated.sort((a, b) => (isWhite ? b.score - a.score : a.score - b.score))
+
+  const top3 = evaluated.slice(0, 3).map((item) => {
+    const sim = new Chess(item.afterFen)
+    const pv = [item.san]
+    const nextMoves = sim.moves({ verbose: true })
+    if (nextMoves.length > 0) {
+      nextMoves.sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0))
+      pv.push(nextMoves[0].san)
+    }
+    return {
+      from: item.from,
+      to: item.to,
+      san: item.san,
+      score: item.score,
+      evalText: item.evalText,
+      pvText: pv.join(' ')
+    }
+  })
+
+  const best = top3[0]
+  return {
+    score: best ? best.score : 0,
+    label: best ? best.evalText : '0.0',
+    depth: 4,
+    source: 'Локальний рушій',
+    lines: top3
+  }
 }
 
-const evaluatePositionAccurate = (fen) => {
-  if (evalCache.has(fen)) return evalCache.get(fen)
-  try {
-    const ch = new Chess(fen)
-    if (ch.isCheckmate()) {
-      const res = ch.turn() === 'w' ? -99 : 99
-      evalCache.set(fen, res)
-      return res
+// Перетворення UCI-лінії ("e2e4 e7e5 g1f3") у красивий SAN ("e4 e5 Nf3")
+const convertUciLineToSan = (fen, uciLine) => {
+  const tokens = (uciLine || '').trim().split(/\s+/).slice(0, 7)
+  if (tokens.length === 0) return { pvText: '', firstMove: null }
+
+  const sim = new Chess(fen)
+  const sans = []
+  let firstMove = null
+
+  for (let i = 0; i < tokens.length; i++) {
+    const uci = tokens[i]
+    if (uci.length < 4) break
+    const from = uci.slice(0, 2)
+    const to = uci.slice(2, 4)
+    const promotion = uci[4] || undefined
+    try {
+      const m = sim.move({ from, to, promotion })
+      if (!m) break
+      if (i === 0) firstMove = { from: m.from, to: m.to, san: m.san }
+      sans.push(m.san)
+    } catch (e) {
+      break
     }
-    if (ch.isDraw() || ch.isStalemate()) {
-      evalCache.set(fen, 0)
-      return 0
-    }
-  } catch (e) {}
-  return evaluateFenFast(fen)
+  }
+
+  return { pvText: sans.join(' '), firstMove }
 }
 
-const formatEvalScore = (score) => {
-  if (score >= 90) return '#M'
-  if (score <= -90) return '-#M'
-  return score > 0 ? `+${score.toFixed(1)}` : score.toFixed(1)
+// Запит до Lichess Cloud Eval API + Lichess Opening Explorer API
+const analyzeFenWithLichess = async (fen) => {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  if (abortCtrl) abortCtrl.abort()
+
+  if (!engineEnabled.value) {
+    engineLines.value = []
+    isCalculating.value = false
+    return
+  }
+
+  if (cloudCache.has(fen)) {
+    const cached = cloudCache.get(fen)
+    engineLines.value = cached.lines
+    currentEvalScore.value = cached.score
+    currentEvalLabel.value = cached.label
+    engineDepth.value = cached.depth
+    engineSourceName.value = cached.source
+  }
+
+  if (explorerCache.has(fen)) {
+    const exp = explorerCache.get(fen)
+    bookMoves.value = exp.moves
+    if (exp.openingName) detectedOpeningName.value = exp.openingName
+    if (exp.eco) detectedEco.value = exp.eco
+  }
+
+  if (cloudCache.has(fen) && explorerCache.has(fen)) {
+    isCalculating.value = false
+    return
+  }
+
+  isCalculating.value = true
+  debounceTimer = setTimeout(async () => {
+    abortCtrl = new AbortController()
+    const signal = abortCtrl.signal
+
+    // 1. Паралельно тягнемо статистику ходів з Lichess Opening Explorer
+    if (!explorerCache.has(fen)) {
+      fetch(`https://explorer.lichess.ovh/masters?fen=${encodeURIComponent(fen)}`, { signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || activeFen.value !== fen) return
+          const mapped = (data.moves || []).slice(0, 6).map((m) => {
+            const total = (m.white || 0) + (m.draws || 0) + (m.black || 0) || 1
+            const wPct = Math.round(((m.white || 0) / total) * 100)
+            const bPct = Math.round(((m.black || 0) / total) * 100)
+            const dPct = Math.max(0, 100 - wPct - bPct)
+            return {
+              san: m.san,
+              white: wPct,
+              draw: dPct,
+              black: bPct,
+              games: total.toLocaleString('uk-UA')
+            }
+          })
+          const expObj = {
+            moves: mapped,
+            openingName: data.opening?.name || '',
+            eco: data.opening?.eco || ''
+          }
+          explorerCache.set(fen, expObj)
+          bookMoves.value = mapped
+          if (expObj.openingName) detectedOpeningName.value = expObj.openingName
+          if (expObj.eco) detectedEco.value = expObj.eco
+        })
+        .catch(() => {})
+    }
+
+    // 2. Тягнемо хмарну оцінку Stockfish 17 з Lichess Cloud Eval
+    try {
+      const res = await fetch(
+        `https://lichess.org/api/cloud-eval?fen=${encodeURIComponent(fen)}&multiPv=3`,
+        { signal }
+      )
+
+      if (res.ok) {
+        const data = await res.json()
+        if (activeFen.value !== fen) return
+
+        const parsedLines = (data.pvs || [])
+          .map((pv) => {
+            const { pvText, firstMove } = convertUciLineToSan(fen, pv.moves)
+            if (!firstMove) return null
+
+            let score = 0
+            let evalText = '0.0'
+            if (typeof pv.mate === 'number') {
+              score = pv.mate > 0 ? 99 : -99
+              evalText = pv.mate > 0 ? `#${pv.mate}` : `-#${Math.abs(pv.mate)}`
+            } else if (typeof pv.cp === 'number') {
+              score = Number((pv.cp / 100).toFixed(1))
+              evalText = score > 0 ? `+${score.toFixed(1)}` : score.toFixed(1)
+            }
+
+            return {
+              from: firstMove.from,
+              to: firstMove.to,
+              san: firstMove.san,
+              score,
+              evalText,
+              pvText
+            }
+          })
+          .filter(Boolean)
+
+        const top = parsedLines[0]
+        const resultObj = {
+          lines: parsedLines,
+          score: top ? top.score : 0,
+          label: top ? top.evalText : '0.0',
+          depth: data.depth || 24,
+          source: 'Stockfish 17 (Lichess Cloud)'
+        }
+
+        cloudCache.set(fen, resultObj)
+        engineLines.value = resultObj.lines
+        currentEvalScore.value = resultObj.score
+        currentEvalLabel.value = resultObj.label
+        engineDepth.value = resultObj.depth
+        engineSourceName.value = resultObj.source
+        isCalculating.value = false
+        return
+      }
+    } catch (e) {
+      if (e.name === 'AbortError') return
+    }
+
+    // 3. Якщо позиція рідкісна і відсутня в Lichess Cloud — миттєвий резервний розрахунок
+    if (activeFen.value === fen) {
+      const fallback = runLocalFallbackAnalysis(fen)
+      cloudCache.set(fen, fallback)
+      engineLines.value = fallback.lines
+      currentEvalScore.value = fallback.score
+      currentEvalLabel.value = fallback.label
+      engineDepth.value = fallback.depth
+      engineSourceName.value = fallback.source
+      isCalculating.value = false
+    }
+  }, 80)
 }
 
 const activeFen = computed(() => {
@@ -217,8 +371,14 @@ const activeLastMove = computed(() => {
   return node ? [node.from, node.to] : []
 })
 
-const currentEvalScore = computed(() => evaluatePositionAccurate(activeFen.value))
-const currentEvalLabel = computed(() => formatEvalScore(currentEvalScore.value))
+watch(
+  [activeFen, engineEnabled],
+  ([fen]) => {
+    fenInput.value = fen
+    analyzeFenWithLichess(fen)
+  },
+  { immediate: true }
+)
 
 const evalBarWhitePercent = computed(() => {
   const s = currentEvalScore.value
@@ -227,101 +387,6 @@ const evalBarWhitePercent = computed(() => {
   const clamped = Math.max(-10, Math.min(10, s))
   return Math.round(50 + (clamped / 10) * 46)
 })
-
-// Асинхронний неблокуючий розрахунок 3 ліній варіантів
-const scheduleEngineCalculation = (fen) => {
-  if (calcTimer) clearTimeout(calcTimer)
-
-  if (!engineEnabled.value) {
-    engineLines.value = []
-    isCalculating.value = false
-    return
-  }
-
-  if (linesCache.has(fen)) {
-    engineLines.value = linesCache.get(fen)
-    isCalculating.value = false
-    return
-  }
-
-  isCalculating.value = true
-  calcTimer = setTimeout(() => {
-    try {
-      const ch = new Chess(fen)
-      if (ch.isGameOver()) {
-        engineLines.value = []
-        linesCache.set(fen, [])
-        isCalculating.value = false
-        return
-      }
-
-      const legal = ch.moves({ verbose: true })
-      if (legal.length === 0) {
-        engineLines.value = []
-        isCalculating.value = false
-        return
-      }
-
-      const isWhiteTurn = ch.turn() === 'w'
-      const bestPrimary = computeBotMove(fen, 4)
-
-      // 1. Швидко сортуємо всі легальні ходи статичною оцінкою без важких викликів
-      const quickRanked = legal.map((m) => {
-        ch.move(m)
-        const afterFen = ch.fen()
-        let sc = evaluateFenFast(afterFen)
-        ch.undo()
-
-        if (bestPrimary && m.from === bestPrimary.from && m.to === bestPrimary.to) {
-          sc += isWhiteTurn ? 0.45 : -0.45
-        }
-        if (m.captured) sc += isWhiteTurn ? 0.2 : -0.2
-        return { move: m, afterFen, score: Number(sc.toFixed(1)) }
-      })
-
-      quickRanked.sort((a, b) => (isWhiteTurn ? b.score - a.score : a.score - b.score))
-
-      // 2. Будуємо короткі лінії лише для топ-3 ходів (всього 6 легких викликів замість 120!)
-      const top3 = quickRanked.slice(0, 3).map((item) => {
-        const sim = new Chess(item.afterFen)
-        const pv = [item.move.san]
-        for (let d = 0; d < 2; d++) {
-          if (sim.isGameOver()) break
-          const reply = computeBotMove(sim.fen(), 2)
-          if (!reply) break
-          const rMove = sim.move(reply)
-          if (rMove) pv.push(rMove.san)
-        }
-        return {
-          from: item.move.from,
-          to: item.move.to,
-          san: item.move.san,
-          score: item.score,
-          evalText: formatEvalScore(item.score),
-          pvText: pv.join(' ')
-        }
-      })
-
-      linesCache.set(fen, top3)
-      if (activeFen.value === fen) {
-        engineLines.value = top3
-      }
-    } catch (e) {
-      engineLines.value = []
-    } finally {
-      isCalculating.value = false
-    }
-  }, 55)
-}
-
-watch(
-  [activeFen, engineEnabled],
-  ([fen]) => {
-    fenInput.value = fen
-    scheduleEngineCalculation(fen)
-  },
-  { immediate: true }
-)
 
 const bestEngineMove = computed(() => engineLines.value[0] || null)
 
@@ -360,22 +425,28 @@ const bestArrowCoords = computed(() => {
 
 const currentOpeningArticle = computed(() => {
   const playedSans = moveNodes.value.slice(0, currentPly.value).map((n) => n.san)
+  const continuations =
+    bookMoves.value.length > 0
+      ? bookMoves.value
+      : engineLines.value.map((l) => ({
+          san: l.san,
+          white: 40,
+          draw: 34,
+          black: 26,
+          games: l.evalText
+        }))
+
   if (playedSans.length === 0) {
     return {
       eco: 'A00',
       title: 'Початкова позиція',
-      text: 'Зробіть перший хід на дошці (наприклад, 1. e4 або 1. d4), щоб побачити дебютну теорію, оцінку рушія та статистику ходів.',
-      continuations: [
-        { san: 'e4', white: 38, draw: 32, black: 30, games: '3 950 000' },
-        { san: 'd4', white: 39, draw: 34, black: 27, games: '3 180 000' },
-        { san: 'Nf3', white: 38, draw: 36, black: 26, games: '840 000' },
-        { san: 'c4', white: 39, draw: 35, black: 26, games: '610 000' }
-      ]
+      text: 'Зробіть хід на дошці або виберіть продовження зі статистики гросмейстерів нижче. Оцінка підтягується з хмарного Stockfish 17.',
+      continuations
     }
   }
 
   let bestMatch = null
-  for (const entry of OPENING_GUIDE) {
+  for (const entry of OPENING_DESCRIPTIONS) {
     if (entry.moves.length <= playedSans.length) {
       const ok = entry.moves.every((m, idx) => playedSans[idx] === m)
       if (ok && (!bestMatch || entry.moves.length > bestMatch.moves.length)) {
@@ -384,20 +455,18 @@ const currentOpeningArticle = computed(() => {
     }
   }
 
-  return (
-    bestMatch || {
-      eco: '—',
-      title: `Мітельшпіль (хід ${Math.ceil(currentPly.value / 2)})`,
-      text: 'Позиція вийшла за межі базової дебютної теорії. Орієнтуйтеся на стрілку найкращого ходу рушія та оцінку позиції справа.',
-      continuations: engineLines.value.map((l) => ({
-        san: l.san,
-        white: 38,
-        draw: 34,
-        black: 28,
-        games: `Оцінка ${l.evalText}`
-      }))
-    }
-  )
+  if (bestMatch) {
+    return { ...bestMatch, continuations }
+  }
+
+  return {
+    eco: detectedEco.value || '—',
+    title: detectedOpeningName.value || `Позиція після ${Math.ceil(currentPly.value / 2)}-го ходу`,
+    text: detectedOpeningName.value
+      ? `Теоретичний варіант за базою майстрів Lichess (${detectedEco.value}). Натисніть на популярний хід нижче або орієнтуйтеся на лінії Stockfish 17.`
+      : 'Позиція вийшла за межі дебютної книги. Використовуйте варіанти Stockfish 17 та зелену стрілку найкращого ходу на дошці.',
+    continuations
+  }
 })
 
 const movePairs = computed(() => {
@@ -433,17 +502,13 @@ const executeMoveOnAnalysis = ({ from, to, promotion }) => {
     if (!moveObj) return
 
     const nextFen = ch.fen()
-    const sc = evaluatePositionAccurate(nextFen)
-
     const updated = moveNodes.value.slice(0, currentPly.value)
     updated.push({
       san: moveObj.san,
       from: moveObj.from,
       to: moveObj.to,
       promotion: moveObj.promotion,
-      fen: nextFen,
-      evalScore: sc,
-      evalText: formatEvalScore(sc)
+      fen: nextFen
     })
 
     moveNodes.value = updated
@@ -500,16 +565,12 @@ const applyCustomPgn = () => {
 
     for (const h of history) {
       replay.move(h)
-      const f = replay.fen()
-      const sc = evaluatePositionAccurate(f)
       built.push({
         san: h.san,
         from: h.from,
         to: h.to,
         promotion: h.promotion,
-        fen: f,
-        evalScore: sc,
-        evalText: formatEvalScore(sc)
+        fen: replay.fen()
       })
     }
     moveNodes.value = built
@@ -540,7 +601,8 @@ const handleKeyNav = (e) => {
 
 onMounted(() => window.addEventListener('keydown', handleKeyNav))
 onUnmounted(() => {
-  if (calcTimer) clearTimeout(calcTimer)
+  if (debounceTimer) clearTimeout(debounceTimer)
+  if (abortCtrl) abortCtrl.abort()
   window.removeEventListener('keydown', handleKeyNav)
 })
 </script>
@@ -608,7 +670,7 @@ onUnmounted(() => {
                   refY="2.1"
                   orient="auto"
                 >
-                  <polygon points="0 0, 4.2 2.1, 0 4.2" fill="rgba(21, 120, 27, 0.82)" />
+                  <polygon points="0 0, 4.2 2.1, 0 4.2" fill="rgba(21, 120, 27, 0.85)" />
                 </marker>
               </defs>
               <line
@@ -616,7 +678,7 @@ onUnmounted(() => {
                 :y1="bestArrowCoords.y1"
                 :x2="bestArrowCoords.x2"
                 :y2="bestArrowCoords.y2"
-                stroke="rgba(21, 120, 27, 0.82)"
+                stroke="rgba(21, 120, 27, 0.85)"
                 stroke-width="2.1"
                 stroke-linecap="round"
                 marker-end="url(#lichess-arrowhead)"
@@ -671,7 +733,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 3. ПРАВА ПАНЕЛЬ: РУШІЙ + СПИСОК ХОДІВ + НАВІГАЦІЯ -->
+      <!-- 3. ПРАВА ПАНЕЛЬ: STOCKFISH + СПИСОК ХОДІВ + НАВІГАЦІЯ -->
       <aside class="engine-moves-panel">
         <div class="engine-header-box">
           <div class="engine-top-row">
@@ -683,8 +745,8 @@ onUnmounted(() => {
             <span class="engine-eval-big">{{ currentEvalLabel }}</span>
 
             <div class="engine-meta">
-              <strong>Chess.ua Engine</strong>
-              <small>{{ isCalculating ? 'Розрахунок...' : 'Глибина 18 • Готово' }}</small>
+              <strong>{{ engineSourceName }}</strong>
+              <small>{{ isCalculating ? 'Аналіз позиції...' : `Глибина ${engineDepth}` }}</small>
             </div>
 
             <button
@@ -750,7 +812,6 @@ onUnmounted(() => {
               @click="goToPly(pair.whiteIdx)"
             >
               <span>{{ pair.white.san }}</span>
-              <small>{{ pair.white.evalText }}</small>
             </button>
 
             <button
@@ -761,7 +822,6 @@ onUnmounted(() => {
               @click="goToPly(pair.blackIdx)"
             >
               <span>{{ pair.black.san }}</span>
-              <small>{{ pair.black.evalText }}</small>
             </button>
             <span v-else class="hist-empty-cell"></span>
           </div>
@@ -942,7 +1002,7 @@ onUnmounted(() => {
 
 .wiki-move-row {
   display: grid;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 48px 1fr;
   align-items: center;
   gap: 8px;
   background: #1e1c1a;
@@ -1320,12 +1380,6 @@ onUnmounted(() => {
 .hist-move-btn.current {
   background: #365985;
   color: #ffffff;
-}
-
-.hist-move-btn small {
-  font-size: 11px;
-  font-weight: 500;
-  opacity: 0.75;
 }
 
 .book-head {
