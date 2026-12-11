@@ -25,6 +25,7 @@ const emit = defineEmits([
   'open-clubs',
   'open-rules',
   'open-analysis',
+  'open-stats',
   'open-profile',
   'start-game',
   'open-online',
@@ -114,7 +115,7 @@ const menuItems = [
       { label: 'Грати з ботами', icon: '🤖', action: () => emit('open-bots') },
       { label: 'Зіграти з тренером', icon: '🎓', action: () => emit('open-bots') },
       { divider: true },
-      { label: 'Статистика', icon: '📊', action: () => emit('open-forum') },
+      { label: 'Статистика', icon: '📊', action: () => emit('open-stats') },
       { label: 'Турніри', icon: '🏆', action: () => emit('open-forum') },
       { label: 'Історія партій', icon: '📜', action: () => emit('open-online') }
     ]
@@ -309,7 +310,7 @@ onUnmounted(() => {
                 (item.isForumTrigger && (activePage === 'forum' || activePage === 'clubs')) ||
                 (item.id === 'train' && activePage === 'analysis') ||
                 (item.id === 'other' && activePage === 'rules') ||
-                (item.id === 'play' && (activePage === 'bots' || activePage === 'online')) ||
+                (item.id === 'play' && (activePage === 'bots' || activePage === 'online' || activePage === 'stats')) ||
                 hoveredMenu === item.id ||
                 mobileExpandedMenu === item.id
             }"
