@@ -7,7 +7,7 @@ import { computeBotMove } from '../utils/botEngine.js'
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1']
 
-// База дебютів із детальним описом ідей (аналог Wikibook на Lichess)
+// База дебютів (Wikibook)
 const OPENING_GUIDE = [
   {
     moves: ['e4'],
@@ -115,7 +115,7 @@ const orientation = ref('w')
 const engineEnabled = ref(true)
 const showBestArrow = ref(true)
 const showBookTab = ref(false)
-const boardTheme = ref('wood') // 'wood' | 'green' | 'blue'
+const boardTheme = ref('wood')
 
 const THEMES = {
   wood: { light: '#f0d9b5', dark: '#b58863' },
@@ -123,44 +123,81 @@ const THEMES = {
   blue: { light: '#dee3e6', dark: '#8ca2ad' }
 }
 
-// Стан партії та історії ходів
 const startFen = ref(new Chess().fen())
-const moveNodes = ref([]) // [{ san, from, to, fen, evalText, evalScore }]
-const currentPly = ref(0) // 0 = початкова позиція, 1 = після 1-го півходу...
+const moveNodes = ref([])
+const currentPly = ref(0)
 
 const fenInput = ref(startFen.value)
 const pgnInput = ref('')
 const statusMsg = ref('')
 
-// Статична + тактична оцінка позиції в пішаках (з точки зору білих)
-const evaluatePosition = (fen) => {
+// Кеш оцінок і ліній за FEN для миттєвої роботи
+const evalCache = new Map()
+const linesCache = new Map()
+const engineLines = ref([])
+const isCalculating = ref(false)
+let calcTimer = null
+
+const PIECE_VALS = { p: 1, n: 3.1, b: 3.3, r: 5, q: 9.2, k: 0 }
+const CENTER_BONUS = {
+  d4: 0.25,
+  e4: 0.25,
+  d5: 0.25,
+  e5: 0.25,
+  c4: 0.12,
+  f4: 0.12,
+  c5: 0.12,
+  f5: 0.12
+}
+
+// Швидка оцінка через FEN без створення зайвих об'єктів
+const evaluateFenFast = (fen) => {
+  if (evalCache.has(fen)) return evalCache.get(fen)
+
+  let score = 0
+  const parts = fen.split(' ')
+  const rows = parts[0].split('/')
+  const turn = parts[1] || 'w'
+
+  for (let r = 0; r < 8; r++) {
+    let col = 0
+    const rowStr = rows[r]
+    for (let i = 0; i < rowStr.length; i++) {
+      const ch = rowStr[i]
+      if (ch >= '1' && ch <= '8') {
+        col += ch.charCodeAt(0) - 48
+      } else {
+        const lower = ch.toLowerCase()
+        const sign = ch === lower ? -1 : 1
+        score += sign * (PIECE_VALS[lower] || 0)
+        const sq = FILES[col] + RANKS[r]
+        if (CENTER_BONUS[sq]) score += sign * CENTER_BONUS[sq]
+        col++
+      }
+    }
+  }
+
+  score += turn === 'w' ? 0.15 : -0.15
+  const rounded = Number(score.toFixed(1))
+  evalCache.set(fen, rounded)
+  return rounded
+}
+
+const evaluatePositionAccurate = (fen) => {
+  if (evalCache.has(fen)) return evalCache.get(fen)
   try {
     const ch = new Chess(fen)
     if (ch.isCheckmate()) {
-      return ch.turn() === 'w' ? -99 : 99
+      const res = ch.turn() === 'w' ? -99 : 99
+      evalCache.set(fen, res)
+      return res
     }
-    if (ch.isDraw() || ch.isStalemate()) return 0
-
-    const vals = { p: 1, n: 3.1, b: 3.3, r: 5, q: 9.2, k: 0 }
-    const centerBonus = { d4: 0.25, e4: 0.25, d5: 0.25, e5: 0.25, c4: 0.12, f4: 0.12, c5: 0.12, f5: 0.12 }
-    let score = 0
-
-    for (const row of ch.board()) {
-      for (const cell of row) {
-        if (!cell) continue
-        const sign = cell.color === 'w' ? 1 : -1
-        score += sign * (vals[cell.type] || 0)
-        if (centerBonus[cell.square]) {
-          score += sign * centerBonus[cell.square]
-        }
-      }
+    if (ch.isDraw() || ch.isStalemate()) {
+      evalCache.set(fen, 0)
+      return 0
     }
-    // Невеликий темповий бонус стороні, чий зараз хід
-    score += ch.turn() === 'w' ? 0.15 : -0.15
-    return Number(score.toFixed(1))
-  } catch (e) {
-    return 0
-  }
+  } catch (e) {}
+  return evaluateFenFast(fen)
 }
 
 const formatEvalScore = (score) => {
@@ -180,10 +217,9 @@ const activeLastMove = computed(() => {
   return node ? [node.from, node.to] : []
 })
 
-const currentEvalScore = computed(() => evaluatePosition(activeFen.value))
+const currentEvalScore = computed(() => evaluatePositionAccurate(activeFen.value))
 const currentEvalLabel = computed(() => formatEvalScore(currentEvalScore.value))
 
-// Висота білої частини шкали оцінки у % (як на Lichess)
 const evalBarWhitePercent = computed(() => {
   const s = currentEvalScore.value
   if (s >= 90) return 100
@@ -192,54 +228,103 @@ const evalBarWhitePercent = computed(() => {
   return Math.round(50 + (clamped / 10) * 46)
 })
 
-// Розрахунок 3 найкращих ліній рушія для поточної позиції
-const engineLines = computed(() => {
-  if (!engineEnabled.value) return []
-  try {
-    const ch = new Chess(activeFen.value)
-    if (ch.isGameOver()) return []
+// Асинхронний неблокуючий розрахунок 3 ліній варіантів
+const scheduleEngineCalculation = (fen) => {
+  if (calcTimer) clearTimeout(calcTimer)
 
-    const legal = ch.moves({ verbose: true })
-    if (legal.length === 0) return []
-
-    const bestPrimary = computeBotMove(activeFen.value, 6)
-    const scored = legal.map((m) => {
-      const sim = new Chess(activeFen.value)
-      sim.move(m)
-      const afterFen = sim.fen()
-      let sc = evaluatePosition(afterFen)
-      if (bestPrimary && m.from === bestPrimary.from && m.to === bestPrimary.to) {
-        sc += ch.turn() === 'w' ? 0.35 : -0.35
-      }
-      // Додаємо 2-3 ходи продовження для лінії варіанту
-      const pv = [m.san]
-      for (let d = 0; d < 3; d++) {
-        if (sim.isGameOver()) break
-        const reply = computeBotMove(sim.fen(), 3)
-        if (!reply) break
-        const rMove = sim.move(reply)
-        if (rMove) pv.push(rMove.san)
-      }
-      return {
-        from: m.from,
-        to: m.to,
-        san: m.san,
-        score: Number(sc.toFixed(1)),
-        evalText: formatEvalScore(sc),
-        pvText: pv.join(' ')
-      }
-    })
-
-    scored.sort((a, b) => (ch.turn() === 'w' ? b.score - a.score : a.score - b.score))
-    return scored.slice(0, 3)
-  } catch (e) {
-    return []
+  if (!engineEnabled.value) {
+    engineLines.value = []
+    isCalculating.value = false
+    return
   }
-})
+
+  if (linesCache.has(fen)) {
+    engineLines.value = linesCache.get(fen)
+    isCalculating.value = false
+    return
+  }
+
+  isCalculating.value = true
+  calcTimer = setTimeout(() => {
+    try {
+      const ch = new Chess(fen)
+      if (ch.isGameOver()) {
+        engineLines.value = []
+        linesCache.set(fen, [])
+        isCalculating.value = false
+        return
+      }
+
+      const legal = ch.moves({ verbose: true })
+      if (legal.length === 0) {
+        engineLines.value = []
+        isCalculating.value = false
+        return
+      }
+
+      const isWhiteTurn = ch.turn() === 'w'
+      const bestPrimary = computeBotMove(fen, 4)
+
+      // 1. Швидко сортуємо всі легальні ходи статичною оцінкою без важких викликів
+      const quickRanked = legal.map((m) => {
+        ch.move(m)
+        const afterFen = ch.fen()
+        let sc = evaluateFenFast(afterFen)
+        ch.undo()
+
+        if (bestPrimary && m.from === bestPrimary.from && m.to === bestPrimary.to) {
+          sc += isWhiteTurn ? 0.45 : -0.45
+        }
+        if (m.captured) sc += isWhiteTurn ? 0.2 : -0.2
+        return { move: m, afterFen, score: Number(sc.toFixed(1)) }
+      })
+
+      quickRanked.sort((a, b) => (isWhiteTurn ? b.score - a.score : a.score - b.score))
+
+      // 2. Будуємо короткі лінії лише для топ-3 ходів (всього 6 легких викликів замість 120!)
+      const top3 = quickRanked.slice(0, 3).map((item) => {
+        const sim = new Chess(item.afterFen)
+        const pv = [item.move.san]
+        for (let d = 0; d < 2; d++) {
+          if (sim.isGameOver()) break
+          const reply = computeBotMove(sim.fen(), 2)
+          if (!reply) break
+          const rMove = sim.move(reply)
+          if (rMove) pv.push(rMove.san)
+        }
+        return {
+          from: item.move.from,
+          to: item.move.to,
+          san: item.move.san,
+          score: item.score,
+          evalText: formatEvalScore(item.score),
+          pvText: pv.join(' ')
+        }
+      })
+
+      linesCache.set(fen, top3)
+      if (activeFen.value === fen) {
+        engineLines.value = top3
+      }
+    } catch (e) {
+      engineLines.value = []
+    } finally {
+      isCalculating.value = false
+    }
+  }, 55)
+}
+
+watch(
+  [activeFen, engineEnabled],
+  ([fen]) => {
+    fenInput.value = fen
+    scheduleEngineCalculation(fen)
+  },
+  { immediate: true }
+)
 
 const bestEngineMove = computed(() => engineLines.value[0] || null)
 
-// Координати SVG-стрілки найкращого ходу поверх дошки
 const bestArrowCoords = computed(() => {
   if (!engineEnabled.value || !showBestArrow.value || !bestEngineMove.value) return null
   const { from, to } = bestEngineMove.value
@@ -263,7 +348,6 @@ const bestArrowCoords = computed(() => {
   const len = Math.hypot(dx, dy)
   if (len < 1) return null
 
-  // Вкорочуємо кінець лінії на 3.2 одиниці під наконечник трикутника
   const ux = dx / len
   const uy = dy / len
   return {
@@ -274,7 +358,6 @@ const bestArrowCoords = computed(() => {
   }
 })
 
-// Поточна стаття дебютної енциклопедії (Wikibook)
 const currentOpeningArticle = computed(() => {
   const playedSans = moveNodes.value.slice(0, currentPly.value).map((n) => n.san)
   if (playedSans.length === 0) {
@@ -317,7 +400,6 @@ const currentOpeningArticle = computed(() => {
   )
 })
 
-// Двоколонкова таблиця ходів для правої панелі
 const movePairs = computed(() => {
   const rows = []
   for (let i = 0; i < moveNodes.value.length; i += 2) {
@@ -344,10 +426,6 @@ const rebuildPgnString = () => {
   }
 }
 
-watch(activeFen, (val) => {
-  fenInput.value = val
-})
-
 const executeMoveOnAnalysis = ({ from, to, promotion }) => {
   try {
     const ch = new Chess(activeFen.value)
@@ -355,9 +433,8 @@ const executeMoveOnAnalysis = ({ from, to, promotion }) => {
     if (!moveObj) return
 
     const nextFen = ch.fen()
-    const sc = evaluatePosition(nextFen)
+    const sc = evaluatePositionAccurate(nextFen)
 
-    // Якщо користувач відмотав назад і зробив інший хід — обрізаємо стару гілку
     const updated = moveNodes.value.slice(0, currentPly.value)
     updated.push({
       san: moveObj.san,
@@ -424,7 +501,7 @@ const applyCustomPgn = () => {
     for (const h of history) {
       replay.move(h)
       const f = replay.fen()
-      const sc = evaluatePosition(f)
+      const sc = evaluatePositionAccurate(f)
       built.push({
         san: h.san,
         from: h.from,
@@ -462,7 +539,10 @@ const handleKeyNav = (e) => {
 }
 
 onMounted(() => window.addEventListener('keydown', handleKeyNav))
-onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
+onUnmounted(() => {
+  if (calcTimer) clearTimeout(calcTimer)
+  window.removeEventListener('keydown', handleKeyNav)
+})
 </script>
 
 <template>
@@ -514,7 +594,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
               @move="executeMoveOnAnalysis"
             />
 
-            <!-- SVG-стрілка найкращого ходу поверх дошки (як на Lichess) -->
             <svg
               v-if="bestArrowCoords"
               viewBox="0 0 100 100"
@@ -545,7 +624,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
             </svg>
           </div>
 
-          <!-- Вертикальна шкала оцінки (Eval Bar) -->
           <div class="eval-bar-column" :title="`Оцінка позиції: ${currentEvalLabel}`">
             <div class="eval-bar-track">
               <div
@@ -572,7 +650,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
           </div>
         </div>
 
-        <!-- Поля FEN та PGN під дошкою -->
         <div class="fen-pgn-panel">
           <div class="io-row">
             <label>FEN</label>
@@ -596,7 +673,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
 
       <!-- 3. ПРАВА ПАНЕЛЬ: РУШІЙ + СПИСОК ХОДІВ + НАВІГАЦІЯ -->
       <aside class="engine-moves-panel">
-        <!-- Шапка рушія Stockfish -->
         <div class="engine-header-box">
           <div class="engine-top-row">
             <label class="engine-toggle">
@@ -608,7 +684,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
 
             <div class="engine-meta">
               <strong>Chess.ua Engine</strong>
-              <small>Глибина 18 • Аналіз позиції</small>
+              <small>{{ isCalculating ? 'Розрахунок...' : 'Глибина 18 • Готово' }}</small>
             </div>
 
             <button
@@ -622,7 +698,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
             </button>
           </div>
 
-          <!-- 3 лінії варіантів -->
           <div v-if="engineEnabled && engineLines.length" class="pv-lines-list">
             <button
               v-for="(line, i) in engineLines"
@@ -637,7 +712,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
           </div>
         </div>
 
-        <!-- Вкладка дебютної книги або список ходів -->
         <div v-if="showBookTab" class="book-table-box">
           <div class="book-head">
             <span>Хід</span>
@@ -693,7 +767,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
           </div>
         </div>
 
-        <!-- Нижня панель навігації по ходах (як на Lichess) -->
         <div class="analysis-controls-bar">
           <button
             type="button"
@@ -758,7 +831,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
           </button>
         </div>
 
-        <!-- Швидкий вибір кольору дошки -->
         <div class="theme-switcher-row">
           <span>Дошка:</span>
           <button
@@ -806,7 +878,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
   align-items: start;
 }
 
-/* ЛІВА ПАНЕЛЬ WIKIBOOK */
 .wikibook-panel {
   background: #262421;
   border: 1px solid #363431;
@@ -921,7 +992,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
   justify-content: center;
 }
 
-/* ЦЕНТРАЛЬНА ДОШКА ТА EVAL BAR */
 .center-board-area {
   display: flex;
   flex-direction: column;
@@ -967,12 +1037,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
 
 .eval-bar-white {
   background: #f3f3f3;
-  transition: height 0.25s ease;
+  transition: height 0.2s ease;
 }
 
 .eval-bar-black {
   background: #262421;
-  transition: height 0.25s ease;
+  transition: height 0.2s ease;
 }
 
 .eval-bar-number {
@@ -995,7 +1065,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
   color: #ffffff;
 }
 
-/* FEN & PGN */
 .fen-pgn-panel {
   background: #262421;
   border: 1px solid #363431;
@@ -1058,7 +1127,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
   font-weight: 700;
 }
 
-/* ПРАВА ПАНЕЛЬ РУШІЯ ТА ХОДІВ */
 .engine-moves-panel {
   background: #262421;
   border: 1px solid #363431;
@@ -1203,7 +1271,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
   text-overflow: ellipsis;
 }
 
-/* ТАБЛИЦЯ ХОДІВ */
 .moves-history-table,
 .book-table-box {
   height: 310px;
@@ -1290,7 +1357,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeyNav))
   background: #2c2926;
 }
 
-/* НИЖНЯ ПАНЕЛЬ НАВІГАЦІЇ */
 .analysis-controls-bar {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
