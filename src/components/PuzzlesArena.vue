@@ -54,7 +54,6 @@ const THEMES = [
   { id: 'endgame', label: 'Ендшпіль' }
 ]
 
-// Локальний резервний пул задач (на випадок таймауту або ліміту зовнішнього API)
 const FALLBACK_PUZZLES = [
   {
     id: 'ua-001',
@@ -125,7 +124,7 @@ const currentPuzzle = ref({
 
 const chess = new Chess()
 const boardFen = ref(chess.fen())
-const lastMove = ref(null)
+const lastMove = ref([])
 const playerColor = ref('w')
 const puzzleStatus = ref('solving') // 'solving' | 'wrong' | 'solved'
 const hintSquares = ref([])
@@ -133,8 +132,6 @@ const statusBannerText = ref('')
 const ratingDelta = ref(0)
 const hadMistakeInCurrent = ref(false)
 const seenIds = new Set()
-
-const isBoardFlipped = computed(() => playerColor.value === 'b')
 
 const applyUciMove = (uci) => {
   if (!uci || uci.length < 4) return null
@@ -147,7 +144,7 @@ const applyUciMove = (uci) => {
 const setupPuzzleFromData = (rawPuzzle) => {
   chess.load(rawPuzzle.fen)
   boardFen.value = chess.fen()
-  lastMove.value = null
+  lastMove.value = []
   hintSquares.value = []
   puzzleStatus.value = 'solving'
   ratingDelta.value = 0
@@ -161,20 +158,19 @@ const setupPuzzleFromData = (rawPuzzle) => {
     stepIndex: 0
   }
 
-  // Перший хід у базі Lichess — це хід суперника, після якого гравець шукає тактику
   const setupMoveUci = rawPuzzle.moves[0]
   setTimeout(() => {
     const oppMove = applyUciMove(setupMoveUci)
     if (oppMove) {
       boardFen.value = chess.fen()
-      lastMove.value = { from: oppMove.from, to: oppMove.to }
+      lastMove.value = [oppMove.from, oppMove.to]
       currentPuzzle.value.stepIndex = 1
       playerColor.value = chess.turn()
       statusBannerText.value =
         playerColor.value === 'w'
           ? 'Хід білих — знайдіть найкраще продовження!'
           : 'Хід чорних — знайдіть найкраще продовження!'
-      boardWidgetRef.value?.playSoundFile('Звук ходу.mp3')
+      boardWidgetRef.value?.playSoundFile('move.mp3')
     }
   }, 320)
 }
@@ -207,7 +203,6 @@ const fetchNextPuzzle = async () => {
     if (!res.ok) throw new Error('API rate limit')
     const data = await res.json()
 
-    // Lichess повертає game.pgn + puzzle.{id, rating, initialPly, solution, themes}
     const tempChess = new Chess()
     if (data.game?.pgn) {
       tempChess.loadPgn(data.game.pgn)
@@ -235,7 +230,6 @@ const fetchNextPuzzle = async () => {
       moves: [oppUci, ...data.puzzle.solution]
     })
   } catch {
-    // Використовуємо локальний пул без повторів
     let candidates = FALLBACK_PUZZLES.filter((p) => !seenIds.has(p.id))
     if (candidates.length === 0) {
       seenIds.clear()
@@ -288,14 +282,13 @@ const handleBoardMove = async ({ from, to, promotion }) => {
     puzzleStatus.value = 'wrong'
     streakCount.value = 0
     statusBannerText.value = 'Неточний хід! Спробуйте іншу ідею.'
-    boardWidgetRef.value?.playSoundFile('Звук шаху.mp3')
+    boardWidgetRef.value?.playSoundFile('check.mp3')
 
     if (!hadMistakeInCurrent.value) {
       hadMistakeInCurrent.value = true
       await savePuzzleRating(-9)
     }
 
-    // Показуємо помилковий хід на мить і повертаємо позицію назад
     const tempFen = chess.fen()
     const badMove = chess.move({ from, to, promotion: promotion || 'q' })
     if (badMove) {
@@ -311,17 +304,15 @@ const handleBoardMove = async ({ from, to, promotion }) => {
     return
   }
 
-  // Правильний хід гравця
   const move = chess.move({ from, to, promotion: promotion || 'q' })
   if (!move) return
 
   boardFen.value = chess.fen()
-  lastMove.value = { from: move.from, to: move.to }
+  lastMove.value = [move.from, move.to]
   hintSquares.value = []
   currentPuzzle.value.stepIndex++
   boardWidgetRef.value?.playMoveFeedbackSound(move, boardFen.value)
 
-  // Перевіряємо, чи задача вже повністю розв'язана
   if (
     chess.isCheckmate() ||
     currentPuzzle.value.stepIndex >= currentPuzzle.value.solutionMoves.length
@@ -338,14 +329,13 @@ const handleBoardMove = async ({ from, to, promotion }) => {
     return
   }
 
-  // Автоматична відповідь суперника на наступний хід комбінації
   statusBannerText.value = 'Правильний хід! Продовжуйте комбінацію...'
   setTimeout(() => {
     const replyUci = currentPuzzle.value.solutionMoves[currentPuzzle.value.stepIndex]
     const replyMove = applyUciMove(replyUci)
     if (replyMove) {
       boardFen.value = chess.fen()
-      lastMove.value = { from: replyMove.from, to: replyMove.to }
+      lastMove.value = [replyMove.from, replyMove.to]
       currentPuzzle.value.stepIndex++
       boardWidgetRef.value?.playMoveFeedbackSound(replyMove, boardFen.value)
     }
@@ -370,7 +360,7 @@ const showSolutionAndFinish = () => {
     const uci = currentPuzzle.value.solutionMoves[currentPuzzle.value.stepIndex]
     const m = applyUciMove(uci)
     if (m) {
-      lastMove.value = { from: m.from, to: m.to }
+      lastMove.value = [m.from, m.to]
     }
     currentPuzzle.value.stepIndex++
   }
@@ -408,14 +398,16 @@ onMounted(() => {
           <ChessBoardWidget
             ref="boardWidgetRef"
             :fen="boardFen"
-            :flipped="isBoardFlipped"
+            :orientation="playerColor"
+            :allowed-color="playerColor"
             :interactive="puzzleStatus !== 'solved' && !isLoadingPuzzle"
-            :player-color="playerColor"
             :last-move="lastMove"
+            :hint-move="hintSquares"
             :light-color="activeBoardTheme.light"
             :dark-color="activeBoardTheme.dark"
             :piece-style="settings.pieceStyle"
             :show-coordinates="settings.showCoordinates"
+            :move-method="settings.moveMethod"
             :show-legal-moves="settings.showLegalMoves"
             :highlight-last-move="settings.highlightLastMove"
             :sound-enabled="settings.soundEnabled"

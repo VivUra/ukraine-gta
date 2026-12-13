@@ -153,7 +153,6 @@ onMounted(() => {
         const d = docSnap.data()
         if (d.status === 'active') {
           games.push({ id: docSnap.id, ...d })
-          // Автоматичний вхід, якщо гравець у лобі і з'явилася його активна турнірна партія
           const wNick = d.white?.nick?.trim().toLowerCase()
           const bNick = d.black?.nick?.trim().toLowerCase()
           if (
@@ -320,7 +319,8 @@ const handleAcceptSeek = async (seek) => {
           text: `НОВА ПАРТІЯ: ${whitePlayer.nick} (${whitePlayer.elo}) vs ${blackPlayer.nick} (${blackPlayer.elo}) (${seek.minutes} + ${seek.increment})`
         }
       ],
-      createdAt: serverTimestamp()
+      createdAt: serverTimestamp(),
+      createdAtMs: Date.now()
     })
 
     await updateDoc(doc(db, 'chess_seeks', seek.id), {
@@ -457,10 +457,23 @@ const joinOnlineGame = (gameId) => {
   }, 2200)
   boardWidgetRef.value?.playSoundFile('Звук ходу.mp3')
 
+  let isFirstSnapshot = true
   if (unsubActiveGame) unsubActiveGame()
   unsubActiveGame = onSnapshot(doc(db, 'chess_online_games', gameId), (snap) => {
-    if (!snap.exists()) return
+    if (!snap.exists()) {
+      leaveOnlineGame(false)
+      return
+    }
     const d = snap.data()
+
+    // Якщо сторінку оновили (F5) за старим URL уже завершеної партії — одразу повертаємо в лобі
+    if (isFirstSnapshot && d.status === 'finished') {
+      isFirstSnapshot = false
+      leaveOnlineGame(false)
+      return
+    }
+    isFirstSnapshot = false
+
     gameMeta.white = {
       nick: d.white?.nick || 'Білі',
       elo: d.white?.elo ?? 1200,

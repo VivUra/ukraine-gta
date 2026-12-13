@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { collection, query, where, onSnapshot } from 'firebase/firestore'
 import { db } from './firebase.js'
 import { currentUser } from './utils/storage.js'
@@ -66,7 +66,7 @@ const navigateTo = (page, param = '') => {
       window.history.pushState({}, '', targetPath)
     }
   } else if (page === 'online') {
-    const gId = param || activeOnlineGameId.value || ''
+    const gId = param || ''
     activeOnlineGameId.value = gId
     const targetUrl = gId ? `/play/online?gameId=${encodeURIComponent(gId)}` : '/play/online'
     if (window.location.pathname + window.location.search !== targetUrl) {
@@ -102,17 +102,6 @@ const navigateTo = (page, param = '') => {
     }
   }
   window.scrollTo({ top: 0, behavior: 'smooth' })
-}
-
-const scrollToSection = async (elementId) => {
-  if (currentPage.value !== 'home') {
-    navigateTo('home')
-    await nextTick()
-  }
-  const el = document.getElementById(elementId)
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth' })
-  }
 }
 
 const handleSelectMode = (room) => {
