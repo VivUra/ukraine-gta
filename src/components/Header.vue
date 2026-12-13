@@ -27,6 +27,7 @@ const emit = defineEmits([
   'open-analysis',
   'open-stats',
   'open-tournaments',
+  'open-history',
   'open-profile',
   'start-game',
   'open-online',
@@ -118,18 +119,18 @@ const menuItems = [
       { divider: true },
       { label: 'Статистика', icon: '📊', action: () => emit('open-stats') },
       { label: 'Турніри', icon: '🏆', action: () => emit('open-tournaments') },
-      { label: 'Історія партій', icon: '📜', action: () => emit('open-online') }
+      { label: 'Історія партій', icon: '📜', action: () => emit('open-history') }
     ]
   },
   {
     id: 'puzzles',
     label: 'Головоломки',
     icon: '🧩',
-    action: () => emit('open-puzzles'),
+    action: () => emit('open-puzzles', 'rated'),
     subItems: [
-      { label: 'Головоломки', icon: '🧩', action: () => emit('open-puzzles') },
-      { label: 'Щоденна головоломка', icon: '📅', action: () => emit('open-puzzles') },
-      { label: 'Головоломкоманія', icon: '🔥', action: () => emit('open-puzzles') }
+      { label: 'Головоломки', icon: '🧩', action: () => emit('open-puzzles', 'rated') },
+      { label: 'Щоденна головоломка', icon: '📅', action: () => emit('open-puzzles', 'daily') },
+      { label: 'Головоломкоманія', icon: '🔥', action: () => emit('open-puzzles', 'rush') }
     ]
   },
   {
@@ -183,7 +184,7 @@ const menuItems = [
     action: () => emit('open-rules'),
     subItems: [
       { label: 'Правила платформи', icon: '⚖️', action: () => emit('open-rules') },
-      { label: 'База даних партій', icon: '🗄️', action: () => emit('open-forum') }
+      { label: 'База даних партій', icon: '🗄️', action: () => emit('open-history') }
     ]
   }
 ]
@@ -311,11 +312,13 @@ onUnmounted(() => {
                 (item.isForumTrigger && (activePage === 'forum' || activePage === 'clubs')) ||
                 (item.id === 'train' && activePage === 'analysis') ||
                 (item.id === 'other' && activePage === 'rules') ||
+                (item.id === 'puzzles' && activePage === 'puzzles') ||
                 (item.id === 'play' &&
                   (activePage === 'bots' ||
                     activePage === 'online' ||
                     activePage === 'stats' ||
-                    activePage === 'tournaments')) ||
+                    activePage === 'tournaments' ||
+                    activePage === 'history')) ||
                 (item.id === 'watch' && activePage === 'tournaments') ||
                 hoveredMenu === item.id ||
                 mobileExpandedMenu === item.id
@@ -588,7 +591,6 @@ onUnmounted(() => {
     </div>
   </Teleport>
 </template>
-
 <style scoped>
 .chess-sidebar {
   position: fixed;

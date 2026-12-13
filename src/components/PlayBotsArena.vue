@@ -4,6 +4,7 @@ import { Chess } from 'chess.js'
 import { Icon } from '@iconify/vue'
 import { currentUser, updateUserProfile } from '../utils/storage.js'
 import { BOT_CATEGORIES, computeBotMove, detectOpening } from '../utils/botEngine.js'
+import { saveCompletedGame } from '../utils/gameHistoryStorage.js'
 import ChessBoardWidget from './ChessBoardWidget.vue'
 
 const emit = defineEmits(['open-forum', 'open-profile'])
@@ -169,6 +170,31 @@ const MINI_GLYPHS = {
   b: { q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
 }
 
+const recordBotGameToHistory = async (winnerColor, reason) => {
+  const myNick = currentUser.value?.nickname || 'Гість Chess.ua'
+  const myElo = currentUser.value?.elo ?? 1200
+  const botLabel = `${selectedBot.value.name} (Бот)`
+
+  await saveCompletedGame({
+    id: `bot-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    category: 'bot',
+    white: {
+      nick: playerActualColor.value === 'w' ? myNick : botLabel,
+      elo: playerActualColor.value === 'w' ? myElo : selectedBot.value.elo
+    },
+    black: {
+      nick: playerActualColor.value === 'b' ? myNick : botLabel,
+      elo: playerActualColor.value === 'b' ? myElo : selectedBot.value.elo
+    },
+    winner: winnerColor,
+    winReason: reason,
+    timeControl: `Бот (${selectedBot.value.elo})`,
+    rated: Boolean(currentUser.value),
+    history: [...moveHistory.value],
+    finalFen: boardFen.value
+  })
+}
+
 const startGame = () => {
   chess.reset()
   boardFen.value = chess.fen()
@@ -200,10 +226,13 @@ const finishGameCheck = async () => {
 
   let playerWon = false
   let isDraw = false
+  let winnerColor = 'draw'
+  let reason = 'Пат або недостатньо матеріалу'
 
   if (chess.isCheckmate()) {
-    const winnerColor = chess.turn() === 'w' ? 'b' : 'w'
+    winnerColor = chess.turn() === 'w' ? 'b' : 'w'
     playerWon = winnerColor === playerActualColor.value
+    reason = 'Мат'
     gameResultTitle.value = playerWon ? 'Ви перемогли! 🎉' : `${selectedBot.value.name} переміг`
     gameResultSubtitle.value = 'Мат на дошці'
     botSpeech.value = playerWon ? selectedBot.value.phrases.lose : selectedBot.value.phrases.win
@@ -213,6 +242,8 @@ const finishGameCheck = async () => {
     gameResultSubtitle.value = 'Пат або недостатньо матеріалу'
     botSpeech.value = 'Гідна нічия!'
   }
+
+  await recordBotGameToHistory(winnerColor, reason)
 
   if (currentUser.value) {
     const curElo = currentUser.value.elo ?? 1200
@@ -309,6 +340,9 @@ const resignGame = async () => {
   botSpeech.value = selectedBot.value.phrases.win
   boardWidgetRef.value?.playSoundFile('Звук мату.mp3')
 
+  const botWinnerColor = playerActualColor.value === 'w' ? 'b' : 'w'
+  await recordBotGameToHistory(botWinnerColor, 'Через здавання')
+
   if (currentUser.value) {
     await updateUserProfile({
       elo: Math.max(400, (currentUser.value.elo ?? 1200) - 8),
@@ -327,7 +361,6 @@ const resetToBotSelect = () => {
   botSpeech.value = selectedBot.value.phrases.start
 }
 </script>
-
 <template>
   <section class="chess-bots-arena">
     <div class="arena-layout">

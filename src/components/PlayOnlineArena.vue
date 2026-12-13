@@ -18,6 +18,7 @@ import { db } from '../firebase.js'
 import { currentUser, updateUserProfile } from '../utils/storage.js'
 import { allUsersList, initForumListeners } from '../forumStore.js'
 import { detectOpening } from '../utils/botEngine.js'
+import { saveCompletedGame } from '../utils/gameHistoryStorage.js'
 import ChessBoardWidget from './ChessBoardWidget.vue'
 
 const props = defineProps({
@@ -186,7 +187,7 @@ const openCreateSeekModal = () => {
   isCreateModalOpen.value = true
 }
 
-const createSeekWithColor = async (chosenColor) => {
+const createSeekWithColor = async (chosenColor, extraFields = {}) => {
   if (!currentUser.value) {
     window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
     return
@@ -210,12 +211,16 @@ const createSeekWithColor = async (chosenColor) => {
     variant: seekForm.variant,
     rated: Boolean(seekForm.rated),
     color: chosenColor,
+    challengeType: extraFields.challengeType || 'open',
+    targetFriendNick: extraFields.targetFriendNick || '',
     status: 'open',
     createdAt: serverTimestamp()
   })
   myActiveSeekId.value = docRef.id
   lobbyTab.value = 'lobby'
-  showLobbyNotice(`Запит (${seekForm.minutes}+${seekForm.increment}) створено! Очікуємо реального суперника...`)
+  if (!extraFields.silentNotice) {
+    showLobbyNotice(`Запит (${seekForm.minutes}+${seekForm.increment}) створено! Очікуємо реального суперника...`)
+  }
 }
 
 const cancelMySeek = async (seekId) => {
@@ -296,16 +301,19 @@ const handleAcceptSeek = async (seek) => {
           flag: seek.creatorFlag || '🇺🇦'
         }
 
+    const isFriendGame = seek.challengeType === 'friend'
     const initialMs = Number(seek.minutes) * 60 * 1000
     const gameDoc = await addDoc(collection(db, 'chess_online_games'), {
       white: whitePlayer,
       black: blackPlayer,
       fen: new Chess().fen(),
       history: [],
-      lastMove: null,
+      lastMove: [],
       minutes: Number(seek.minutes),
       increment: Number(seek.increment),
       rated: Boolean(seek.rated),
+      isFriendChallenge: isFriendGame,
+      challengeType: isFriendGame ? 'friend' : 'online',
       whiteTimeMs: initialMs,
       blackTimeMs: initialMs,
       status: 'active',
@@ -316,7 +324,7 @@ const handleAcceptSeek = async (seek) => {
         {
           id: 'sys-1',
           system: true,
-          text: `НОВА ПАРТІЯ: ${whitePlayer.nick} (${whitePlayer.elo}) vs ${blackPlayer.nick} (${blackPlayer.elo}) (${seek.minutes} + ${seek.increment})`
+          text: `${isFriendGame ? 'ВИКЛИК ДРУГУ' : 'НОВА ПАРТІЯ'}: ${whitePlayer.nick} (${whitePlayer.elo}) vs ${blackPlayer.nick} (${blackPlayer.elo}) (${seek.minutes} + ${seek.increment})`
         }
       ],
       createdAt: serverTimestamp(),
@@ -350,7 +358,11 @@ const sendDirectChallengeToFriend = async (friend) => {
     createdAt: serverTimestamp()
   })
 
-  await createSeekWithColor('random')
+  await createSeekWithColor('random', {
+    challengeType: 'friend',
+    targetFriendNick: friend.nickname,
+    silentNotice: true
+  })
   showLobbyNotice(`Виклик надіслано гравцю ${friend.nickname}, а запит відкрито у Лобі!`)
 }
 
@@ -363,7 +375,7 @@ const showVsBanner = ref(false)
 const chess = new Chess()
 const boardFen = ref(chess.fen())
 const moveHistory = ref([])
-const lastMove = ref(null)
+const lastMove = ref([])
 
 const gameMeta = reactive({
   white: { nick: '', elo: 1200, avatar: '', flag: '🇺🇦' },
@@ -371,6 +383,9 @@ const gameMeta = reactive({
   minutes: 3,
   increment: 2,
   rated: true,
+  tournamentId: '',
+  tournamentTitle: '',
+  isFriendChallenge: false,
   status: 'active',
   winner: '',
   winReason: '',
@@ -443,6 +458,14 @@ const startClockTimer = () => {
   }, 200)
 }
 
+const normalizeLastMoveArray = (rawLastMove) => {
+  if (Array.isArray(rawLastMove)) return rawLastMove
+  if (rawLastMove && typeof rawLastMove === 'object' && rawLastMove.from && rawLastMove.to) {
+    return [rawLastMove.from, rawLastMove.to]
+  }
+  return []
+}
+
 const joinOnlineGame = (gameId) => {
   if (!gameId) return
   activeGameId.value = gameId
@@ -455,7 +478,7 @@ const joinOnlineGame = (gameId) => {
   setTimeout(() => {
     showVsBanner.value = false
   }, 2200)
-  boardWidgetRef.value?.playSoundFile('Звук ходу.mp3')
+  boardWidgetRef.value?.playSoundFile('move.mp3')
 
   let isFirstSnapshot = true
   if (unsubActiveGame) unsubActiveGame()
@@ -489,6 +512,9 @@ const joinOnlineGame = (gameId) => {
     gameMeta.minutes = Number(d.minutes ?? (d.baseTimeSec ? Math.round(d.baseTimeSec / 60) : 5))
     gameMeta.increment = Number(d.increment ?? d.incrementSec ?? 0)
     gameMeta.rated = d.rated !== false
+    gameMeta.tournamentId = d.tournamentId || ''
+    gameMeta.tournamentTitle = d.tournamentTitle || ''
+    gameMeta.isFriendChallenge = Boolean(d.isFriendChallenge || d.challengeType === 'friend')
     gameMeta.status = d.status || 'active'
     gameMeta.winner = d.winner || ''
     gameMeta.winReason = d.winReason || ''
@@ -498,7 +524,7 @@ const joinOnlineGame = (gameId) => {
     const fallbackMs = gameMeta.minutes * 60 * 1000
     whiteTimeMs.value = Number.isFinite(d.whiteTimeMs) ? d.whiteTimeMs : fallbackMs
     blackTimeMs.value = Number.isFinite(d.blackTimeMs) ? d.blackTimeMs : fallbackMs
-    if (d.lastMove) lastMove.value = d.lastMove
+    lastMove.value = normalizeLastMoveArray(d.lastMove)
 
     const targetFen = d.fen || new Chess().fen()
     if (targetFen !== boardFen.value) {
@@ -513,7 +539,7 @@ const joinOnlineGame = (gameId) => {
         if (latestMove) {
           boardWidgetRef.value?.playMoveFeedbackSound(latestMove, targetFen)
         } else {
-          boardWidgetRef.value?.playSoundFile('Звук ходу.mp3')
+          boardWidgetRef.value?.playSoundFile('move.mp3')
         }
       }
     }
@@ -616,7 +642,7 @@ const concludeMatch = async (winnerColor, reason) => {
   gameMeta.winReason = reason
 
   if (reason !== 'Мат') {
-    boardWidgetRef.value?.playSoundFile('Звук мату.mp3')
+    boardWidgetRef.value?.playSoundFile('checkmate.mp3')
   }
 
   const isPlayerWinner = winnerColor === playerColor.value
@@ -631,6 +657,26 @@ const concludeMatch = async (winnerColor, reason) => {
       draws: (currentUser.value.draws ?? 0) + (isDraw ? 1 : 0)
     })
   }
+
+  const category = gameMeta.tournamentId
+    ? 'tournament'
+    : gameMeta.isFriendChallenge
+      ? 'friend'
+      : 'online'
+
+  await saveCompletedGame({
+    id: activeGameId.value || `online-${Date.now()}`,
+    category,
+    tournamentTitle: gameMeta.tournamentTitle || '',
+    white: { nick: gameMeta.white.nick, elo: gameMeta.white.elo },
+    black: { nick: gameMeta.black.nick, elo: gameMeta.black.elo },
+    winner: winnerColor,
+    winReason: reason,
+    timeControl: `${gameMeta.minutes}+${gameMeta.increment}`,
+    rated: gameMeta.rated,
+    history: [...moveHistory.value],
+    finalFen: boardFen.value
+  })
 
   if (activeGameId.value) {
     await updateDoc(doc(db, 'chess_online_games', activeGameId.value), {
@@ -651,7 +697,7 @@ const handleBoardMove = async ({ from, to, promotion }) => {
   const nextFen = chess.fen()
   boardFen.value = nextFen
   moveHistory.value = chess.history()
-  lastMove.value = { from: move.from, to: move.to }
+  lastMove.value = [move.from, move.to]
 
   if (move.color === 'w') whiteTimeMs.value += gameMeta.increment * 1000
   else blackTimeMs.value += gameMeta.increment * 1000

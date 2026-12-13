@@ -21,6 +21,7 @@ import AnalysisBoardView from './components/AnalysisBoardView.vue'
 import UserProfileView from './components/UserProfileView.vue'
 import StatsView from './components/StatsView.vue'
 import TournamentsView from './components/TournamentsView.vue'
+import GameHistoryView from './components/GameHistoryView.vue'
 
 const resolveRouteFromUrl = () => {
   const path = window.location.pathname
@@ -38,6 +39,7 @@ const resolveRouteFromUrl = () => {
   if (path.startsWith('/analysis')) return { page: 'analysis', nick: '', gameId: '' }
   if (path.startsWith('/stats')) return { page: 'stats', nick: '', gameId: '' }
   if (path.startsWith('/tournaments')) return { page: 'tournaments', nick: '', gameId: '' }
+  if (path.startsWith('/history')) return { page: 'history', nick: '', gameId: '' }
   if (path.startsWith('/member/')) {
     return {
       page: 'profile',
@@ -94,9 +96,11 @@ const navigateTo = (page, param = '') => {
                 ? '/stats'
                 : page === 'tournaments'
                   ? '/tournaments'
-                  : page === 'bots'
-                    ? '/play/bots'
-                    : '/'
+                  : page === 'history'
+                    ? '/history'
+                    : page === 'bots'
+                      ? '/play/bots'
+                      : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -184,6 +188,7 @@ onUnmounted(() => {
       @open-analysis="navigateTo('analysis')"
       @open-stats="navigateTo('stats')"
       @open-tournaments="navigateTo('tournaments')"
+      @open-history="navigateTo('history')"
       @open-profile="(nick) => navigateTo('profile', nick)"
       @start-game="navigateTo('online')"
       @open-online="navigateTo('online')"
@@ -293,8 +298,17 @@ onUnmounted(() => {
         />
       </main>
 
+      <!-- Історія партій (/history) -->
+      <main v-else-if="currentPage === 'history'" class="app-main">
+        <GameHistoryView
+          @open-profile="(nick) => navigateTo('profile', nick)"
+          @start-game="navigateTo('online')"
+          @open-bots="navigateTo('bots')"
+        />
+      </main>
+
       <Footer
-        v-if="currentPage !== 'bots' && currentPage !== 'online' && currentPage !== 'puzzles'"
+        v-if="currentPage !== 'bots' && currentPage !== 'online' && currentPage !== 'puzzles' && currentPage !== 'history'"
         @open-home="navigateTo('home')"
         @open-forum="navigateTo('forum')"
         @start-game="navigateTo('online')"
