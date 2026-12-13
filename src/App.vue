@@ -8,6 +8,7 @@ import Header from './components/Header.vue'
 import HeroSection from './components/HeroSection.vue'
 import PlayOnlineArena from './components/PlayOnlineArena.vue'
 import PlayBotsArena from './components/PlayBotsArena.vue'
+import PuzzlesArena from './components/PuzzlesArena.vue'
 import ServerList from './components/ServerList.vue'
 import HowLoad from './components/HowLoad.vue'
 import SystemRequirements from './components/SystemRequirements.vue'
@@ -28,6 +29,9 @@ const resolveRouteFromUrl = () => {
     return { page: 'online', nick: '', gameId: params.get('gameId') || '' }
   }
   if (path.startsWith('/play/bots')) return { page: 'bots', nick: '', gameId: '' }
+  if (path.startsWith('/puzzles')) {
+    return { page: 'puzzles', nick: '', gameId: params.get('mode') || 'rated' }
+  }
   if (path.startsWith('/forum')) return { page: 'forum', nick: '', gameId: '' }
   if (path.startsWith('/clubs')) return { page: 'clubs', nick: '', gameId: '' }
   if (path.startsWith('/rules')) return { page: 'rules', nick: '', gameId: '' }
@@ -65,6 +69,13 @@ const navigateTo = (page, param = '') => {
     const gId = param || activeOnlineGameId.value || ''
     activeOnlineGameId.value = gId
     const targetUrl = gId ? `/play/online?gameId=${encodeURIComponent(gId)}` : '/play/online'
+    if (window.location.pathname + window.location.search !== targetUrl) {
+      window.history.pushState({}, '', targetUrl)
+    }
+  } else if (page === 'puzzles') {
+    const mode = param || 'rated'
+    activeOnlineGameId.value = mode
+    const targetUrl = mode === 'daily' ? '/puzzles?mode=daily' : '/puzzles'
     if (window.location.pathname + window.location.search !== targetUrl) {
       window.history.pushState({}, '', targetUrl)
     }
@@ -188,7 +199,7 @@ onUnmounted(() => {
       @start-game="navigateTo('online')"
       @open-online="navigateTo('online')"
       @open-bots="navigateTo('bots')"
-      @open-puzzles="scrollToSection('game-rooms')"
+      @open-puzzles="(mode) => navigateTo('puzzles', mode || 'rated')"
     />
 
     <div class="chess-content-area">
@@ -209,6 +220,14 @@ onUnmounted(() => {
         <PlayBotsArena
           @open-forum="navigateTo('forum')"
           @open-profile="(nick) => navigateTo('profile', nick)"
+        />
+      </main>
+
+      <!-- Окрема сторінка «Шахові головоломки» (/puzzles) -->
+      <main v-else-if="currentPage === 'puzzles'" class="app-main">
+        <PuzzlesArena
+          :initial-mode="activeOnlineGameId || 'rated'"
+          @open-home="navigateTo('home')"
         />
       </main>
 
@@ -248,7 +267,7 @@ onUnmounted(() => {
           @open-profile="(nick) => navigateTo('profile', nick)"
           @open-forum="navigateTo('forum')"
           @start-game="navigateTo('online')"
-          @open-puzzles="scrollToSection('game-rooms')"
+          @open-puzzles="navigateTo('puzzles', 'rated')"
         />
       </main>
 
@@ -286,7 +305,7 @@ onUnmounted(() => {
       </main>
 
       <Footer
-        v-if="currentPage !== 'bots' && currentPage !== 'online'"
+        v-if="currentPage !== 'bots' && currentPage !== 'online' && currentPage !== 'puzzles'"
         @open-home="navigateTo('home')"
         @open-forum="navigateTo('forum')"
         @start-game="navigateTo('online')"
