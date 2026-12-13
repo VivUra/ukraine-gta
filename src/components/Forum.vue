@@ -1045,13 +1045,12 @@ import {
 
 const TOPIC_PREFIXES = [
   'Важливо',
-  'Турнір',
-  'Розбір партії',
-  'Дебюти',
-  'Ендшпіль',
-  'Задача',
+  'На розгляді',
+  'Очікування',
+  'Передано ГА / ЗГА',
   'Схвалено',
-  'Відмовлено'
+  'Відмовлено',
+  'Зачинено'
 ]
 
 const scrollForumToTop = () => {
@@ -1084,13 +1083,11 @@ const getLevelLabel = (lvl) => {
 
 const myLevel = computed(() => getRoleLevel(currentUser.value))
 
-// Рівень ролі "Адміністратор" із ROLES_HIERARCHY (fallback = 9)
 const adminMinLevel = computed(() => {
   const adminRole = ROLES_HIERARCHY.find((r) => r.id === 'admin')
   return adminRole ? adminRole.level : 9
 })
 
-// Створення, редагування та видалення розділів і підрозділів — лише від Адміністратора і вище
 const isAdminOrHigher = computed(() => {
   if (!currentUser.value || isCurrentUserMuted.value) return false
   return myLevel.value >= adminMinLevel.value
@@ -1099,7 +1096,6 @@ const isAdminOrHigher = computed(() => {
 const canConfigureNodes = computed(() => isAdminOrHigher.value)
 const canPinTopics = computed(() => isAdminOrHigher.value)
 
-// Теми: автор (від "Без розряду") може редагувати й видаляти свої, Адміністратор і вище — будь-які
 const canEditTopic = (topic) => {
   if (!currentUser.value || !topic) return false
   if (isAdminOrHigher.value) return true
@@ -1112,7 +1108,6 @@ const canDeleteTopic = (topic) => {
   return topic.author?.toLowerCase() === currentUser.value.nickname?.toLowerCase()
 }
 
-// Відповіді (дописи): автор (від "Без розряду") може редагувати й видаляти свої, Адміністратор і вище — будь-які
 const canEditReply = (reply) => {
   if (!currentUser.value || !reply) return false
   if (isAdminOrHigher.value) return true
@@ -1417,7 +1412,7 @@ const handleDeleteNode = async (id) => {
 }
 
 const isQuickTopicOpen = ref(false)
-const newTopicPrefix = ref('Розбір партії')
+const newTopicPrefix = ref('')
 const newTopicTitle = ref('')
 const newTopicContent = ref('')
 const newTopicLocked = ref(false)
@@ -1541,12 +1536,14 @@ const handleSendReply = async () => {
 
 const getPrefixClass = (prefix) => {
   if (prefix === 'Важливо' || prefix === 'Відмовлено') return 'prefix-red'
-  if (prefix === 'Турнір' || prefix === 'Схвалено') return 'prefix-green'
-  if (prefix === 'Розбір партії') return 'prefix-lime'
-  if (prefix === 'Дебюти' || prefix === 'Ендшпіль') return 'prefix-orange'
+  if (prefix === 'Схвалено') return 'prefix-green'
+  if (prefix === 'На розгляді' || prefix === 'Очікування') return 'prefix-orange'
+  if (prefix === 'Передано ГА / ЗГА') return 'prefix-purple'
+  if (prefix === 'Зачинено') return 'prefix-gray'
   return 'prefix-blue'
 }
 </script>
+
 <style scoped>
 .forum-page {
   color: #ffffff;
@@ -1988,8 +1985,9 @@ const getPrefixClass = (prefix) => {
 
 .prefix-red { background: #dc2626; color: #fff; }
 .prefix-green { background: #81b64c; color: #fff; }
-.prefix-lime { background: #65a30d; color: #fff; }
 .prefix-orange { background: #f59e0b; color: #111827; }
+.prefix-purple { background: #9333ea; color: #fff; }
+.prefix-gray { background: #4b5563; color: #f3f4f6; }
 .prefix-blue { background: #2563eb; color: #fff; }
 
 /* СТОРІНКА ТЕМИ ТА КАРТКИ ДОПИСІВ */

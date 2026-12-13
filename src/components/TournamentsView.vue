@@ -38,11 +38,12 @@ const TIME_CONTROLS = [
 const tournaments = ref([])
 const activeTournamentGames = ref([])
 const isLoading = ref(true)
-const activeFilter = ref('all') // 'all' | 'live' | 'upcoming' | 'finished'
+const isStartingTournamentId = ref(null)
+const activeFilter = ref('all')
 const selectedTournamentId = ref(null)
 const advancingRoundLock = new Set()
+const autoJoinedMatchIds = new Set()
 
-// Модальне вікно створення турніру
 const showCreateModal = ref(false)
 const isCreating = ref(false)
 const createError = ref('')
@@ -59,7 +60,7 @@ const form = ref({
 const isAdminOrHigher = computed(() => {
   if (!currentUser.value) return false
   const adminRole = ROLES_HIERARCHY.find((r) => r.id === 'admin')
-  const adminLvl = adminRole ? adminRole.level : 10
+  const adminLvl = adminRole ? adminRole.level : 9
   return getRoleLevel(currentUser.value) >= adminLvl
 })
 
@@ -110,7 +111,6 @@ const buildRoundRobinSchedule = (players, doubleRound = false) => {
       }
     }
     firstLeg.push(pairings)
-    // Зсув усіх елементів, окрім першого
     const last = rotating.pop()
     rotating.splice(1, 0, last)
   }
@@ -125,7 +125,7 @@ const buildRoundRobinSchedule = (players, doubleRound = false) => {
   return [...firstLeg, ...secondLeg]
 }
 
-// Генерація пар для туру швейцарської системи (за очками та уникненням повторів)
+// Генерація пар для туру швейцарської системи
 const buildSwissRoundPairings = (participants, previousRounds) => {
   const pastOpponents = new Map()
   const colorBalance = new Map()
@@ -153,7 +153,6 @@ const buildSwissRoundPairings = (participants, previousRounds) => {
   const used = new Set()
   const pairings = []
 
-  // Якщо непарна кількість — останній без BYE отримує вільний тур
   if (sorted.length % 2 === 1) {
     for (let i = sorted.length - 1; i >= 0; i--) {
       const candidate = sorted[i]
@@ -208,7 +207,7 @@ const buildSwissRoundPairings = (participants, previousRounds) => {
   return pairings
 }
 
-// Створення реальних онлайн-партій у chess_online_games для туру
+// Миттєве паралельне створення онлайн-партій у chess_online_games з повною сумісністю з PlayOnlineArena.vue
 const launchRoundMatches = async (tournament, roundNum, rawPairings) => {
   const tcObj =
     TIME_CONTROLS.find((t) => t.label === tournament.timeControl) || TIME_CONTROLS[3]
@@ -216,19 +215,19 @@ const launchRoundMatches = async (tournament, roundNum, rawPairings) => {
     (tournament.participants || []).map((p) => [p.nickname, Number(p.elo || 1200)])
   )
 
-  const builtMatches = []
+  const initialMs = tcObj.baseSec * 1000
+  const minsVal = Math.max(1, Math.round(tcObj.baseSec / 60))
 
-  for (const pair of rawPairings) {
+  const tasks = rawPairings.map(async (pair) => {
     if (pair.isBye || !pair.black) {
-      builtMatches.push({
+      return {
         white: pair.white,
         black: null,
         isBye: true,
         gameId: null,
         result: '1-0',
         status: 'finished'
-      })
-      continue
+      }
     }
 
     const gameDoc = await addDoc(collection(db, 'chess_online_games'), {
@@ -237,40 +236,59 @@ const launchRoundMatches = async (tournament, roundNum, rawPairings) => {
       tournamentTitle: tournament.title,
       roundNumber: roundNum,
       timeControl: tournament.timeControl,
+      minutes: minsVal,
+      increment: tcObj.incSec,
       baseTimeSec: tcObj.baseSec,
       incrementSec: tcObj.incSec,
-      whiteTimeMs: tcObj.baseSec * 1000,
-      blackTimeMs: tcObj.baseSec * 1000,
+      rated: true,
+      whiteTimeMs: initialMs,
+      blackTimeMs: initialMs,
       fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
       turn: 'w',
       pgn: '',
+      history: [],
       moves: [],
+      lastMove: null,
+      winner: '',
+      winReason: '',
+      drawOfferBy: '',
+      chat: [
+        {
+          id: 'sys-1',
+          system: true,
+          text: `ТУРНІР «${tournament.title}» (Тур ${roundNum}): ${pair.white} vs ${pair.black}`
+        }
+      ],
       white: {
         nick: pair.white,
-        elo: eloMap.get(pair.white) || 1200
+        elo: eloMap.get(pair.white) || 1200,
+        avatar: '',
+        flag: '🇺🇦'
       },
       black: {
         nick: pair.black,
-        elo: eloMap.get(pair.black) || 1200
+        elo: eloMap.get(pair.black) || 1200,
+        avatar: '',
+        flag: '🇺🇦'
       },
       createdAt: serverTimestamp(),
+      createdAtMs: Date.now(),
       lastMoveAt: serverTimestamp()
     })
 
-    builtMatches.push({
+    return {
       white: pair.white,
       black: pair.black,
       isBye: false,
       gameId: gameDoc.id,
       result: null,
       status: 'active'
-    })
-  }
+    }
+  })
 
-  return builtMatches
+  return Promise.all(tasks)
 }
 
-// Перерахунок очок і таблиці учасників на основі завершених турів
 const recalculateStandings = (participants, rounds) => {
   const statsMap = new Map()
   for (const p of participants) {
@@ -340,7 +358,30 @@ const recalculateStandings = (participants, rounds) => {
   )
 }
 
-// Автоматична перевірка завершення всіх партій поточного туру та запуск наступного
+// Миттєве перекидання поточного гравця в його активну партію туру
+const redirectPlayerToActiveTournamentMatch = (tournament) => {
+  if (!currentUser.value || tournament.status !== 'live') return
+  const myNick = currentUser.value.nickname?.trim().toLowerCase()
+  if (!myNick) return
+
+  const curRound = (tournament.rounds || []).find(
+    (r) => r.roundNumber === tournament.currentRound
+  )
+  if (!curRound) return
+
+  const myMatch = (curRound.matches || []).find(
+    (m) =>
+      m.status === 'active' &&
+      m.gameId &&
+      (m.white?.trim().toLowerCase() === myNick || m.black?.trim().toLowerCase() === myNick)
+  )
+
+  if (myMatch && !autoJoinedMatchIds.has(myMatch.gameId)) {
+    autoJoinedMatchIds.add(myMatch.gameId)
+    emit('start-game', myMatch.gameId)
+  }
+}
+
 const checkAndAdvanceTournamentRound = async (tournament, allGames) => {
   if (tournament.status !== 'live') return
   const lockKey = `${tournament.id}_r${tournament.currentRound}`
@@ -363,7 +404,6 @@ const checkAndAdvanceTournamentRound = async (tournament, allGames) => {
       continue
     }
 
-    // Визначаємо результат завершеної онлайн-партії
     let res = '1/2-1/2'
     if (liveGame.winner === 'w' || liveGame.result === '1-0') res = '1-0'
     else if (liveGame.winner === 'b' || liveGame.result === '0-1') res = '0-1'
@@ -384,14 +424,12 @@ const checkAndAdvanceTournamentRound = async (tournament, allGames) => {
     return
   }
 
-  // Усі партії поточного туру завершені!
   advancingRoundLock.add(lockKey)
   try {
     const updatedParticipants = recalculateStandings(tournament.participants, rounds)
     const totalRounds = Number(tournament.totalRounds || 1)
 
     if (tournament.currentRound >= totalRounds) {
-      // Фінальний тур завершено — закриваємо турнір і формуємо подіум переможців
       await updateDoc(doc(db, 'chess_tournaments', tournament.id), {
         status: 'finished',
         rounds,
@@ -401,13 +439,11 @@ const checkAndAdvanceTournamentRound = async (tournament, allGames) => {
       return
     }
 
-    // Запускаємо наступний тур
     const nextRoundNum = tournament.currentRound + 1
     let nextRawPairings = []
 
     if (tournament.formatType === 'rr') {
-      const prebuilt = tournament.rrSchedule?.[nextRoundNum - 1] || []
-      nextRawPairings = prebuilt
+      nextRawPairings = tournament.rrSchedule?.[nextRoundNum - 1] || []
     } else {
       nextRawPairings = buildSwissRoundPairings(updatedParticipants, rounds)
     }
@@ -453,6 +489,7 @@ onMounted(() => {
 
       for (const t of tournaments.value) {
         if (t.status === 'live') {
+          redirectPlayerToActiveTournamentMatch(t)
           checkAndAdvanceTournamentRound(t, activeTournamentGames.value)
         }
       }
@@ -557,59 +594,64 @@ const toggleJoinTournament = async (tournament) => {
   })
 }
 
-// Запуск турніру засновником або Адміністратором і вище
 const startTournamentNow = async (tournament) => {
-  if (!canStartTournament(tournament)) return
+  if (!canStartTournament(tournament) || isStartingTournamentId.value) return
   const players = tournament.participants || []
   if (players.length < 2) {
     alert('Для старту турніру потрібно щонайменше 2 зареєстровані гравці.')
     return
   }
 
-  const fmt =
-    TOURNAMENT_FORMATS.find((f) => f.id === tournament.formatId) || TOURNAMENT_FORMATS[0]
+  isStartingTournamentId.value = tournament.id
+  try {
+    const fmt =
+      TOURNAMENT_FORMATS.find((f) => f.id === tournament.formatId) || TOURNAMENT_FORMATS[0]
 
-  let totalRounds = fmt.defaultRounds || 7
-  let rrSchedule = null
-  let round1Raw = []
+    let totalRounds = fmt.defaultRounds || 7
+    let rrSchedule = null
+    let round1Raw = []
 
-  if (fmt.type === 'rr') {
-    rrSchedule = buildRoundRobinSchedule(players, fmt.multiplier === 2)
-    totalRounds = rrSchedule.length
-    round1Raw = rrSchedule[0] || []
-  } else {
-    totalRounds = Math.min(fmt.defaultRounds, Math.max(1, players.length - 1))
-    round1Raw = buildSwissRoundPairings(players, [])
-  }
+    if (fmt.type === 'rr') {
+      rrSchedule = buildRoundRobinSchedule(players, fmt.multiplier === 2)
+      totalRounds = rrSchedule.length
+      round1Raw = rrSchedule[0] || []
+    } else {
+      totalRounds = Math.min(fmt.defaultRounds, Math.max(1, players.length - 1))
+      round1Raw = buildSwissRoundPairings(players, [])
+    }
 
-  const round1Matches = await launchRoundMatches(tournament, 1, round1Raw)
-  const rounds = [{ roundNumber: 1, matches: round1Matches }]
-  const updatedParticipants = recalculateStandings(players, rounds)
+    const round1Matches = await launchRoundMatches(tournament, 1, round1Raw)
+    const rounds = [{ roundNumber: 1, matches: round1Matches }]
+    const updatedParticipants = recalculateStandings(players, rounds)
 
-  await updateDoc(doc(db, 'chess_tournaments', tournament.id), {
-    status: 'live',
-    formatType: fmt.type,
-    totalRounds,
-    currentRound: 1,
-    rrSchedule,
-    rounds,
-    participants: updatedParticipants,
-    startedAt: serverTimestamp()
-  })
+    await updateDoc(doc(db, 'chess_tournaments', tournament.id), {
+      status: 'live',
+      formatType: fmt.type,
+      totalRounds,
+      currentRound: 1,
+      rrSchedule,
+      rounds,
+      participants: updatedParticipants,
+      startedAt: serverTimestamp()
+    })
 
-  // Якщо сам ініціатор грає в 1-му турі — одразу переводимо його у партію
-  const myMatch = round1Matches.find(
-    (m) =>
-      m.status === 'active' &&
-      (m.white?.toLowerCase() === currentUser.value?.nickname?.toLowerCase() ||
-        m.black?.toLowerCase() === currentUser.value?.nickname?.toLowerCase())
-  )
-  if (myMatch?.gameId) {
-    emit('start-game', myMatch.gameId)
+    const myNickLower = currentUser.value?.nickname?.trim().toLowerCase()
+    const myMatch = round1Matches.find(
+      (m) =>
+        m.status === 'active' &&
+        m.gameId &&
+        (m.white?.trim().toLowerCase() === myNickLower ||
+          m.black?.trim().toLowerCase() === myNickLower)
+    )
+    if (myMatch?.gameId) {
+      autoJoinedMatchIds.add(myMatch.gameId)
+      emit('start-game', myMatch.gameId)
+    }
+  } finally {
+    isStartingTournamentId.value = null
   }
 }
 
-// Дострокове завершення турніру (тільки Адміністратор і вище)
 const forceFinishTournament = async (tournament) => {
   if (!canForceFinishTournament(tournament)) return
   if (!confirm(`Завершити турнір «${tournament.title}» та підбити підсумки зараз?`)) return
@@ -699,7 +741,7 @@ const statusLabelMap = {
         <div>
           <h1>🏆 Турніри Chess.ua</h1>
           <p class="tourn-subtitle">
-            Офіційні змагання за швейцарською та коловою системами з автоматичним жеребкуванням пар
+            Офіційні змагання за швейцарською та коловою системами з миттєвим стартом партій
           </p>
         </div>
 
@@ -713,7 +755,6 @@ const statusLabelMap = {
         </button>
       </header>
 
-      <!-- Фільтри -->
       <div class="tourn-filter-bar">
         <button
           type="button"
@@ -796,7 +837,6 @@ const statusLabelMap = {
             </div>
           </div>
 
-          <!-- ПОПЕРЕДНІЙ ПОДІУМ ПЕРЕМОЖЦІВ У ЗАВЕРШЕНОМУ ТУРНІРІ -->
           <div v-if="t.status === 'finished' && t.participants.length > 0" class="podium-preview-box">
             <div class="podium-title">🏅 Переможці турніру</div>
             <div
@@ -817,7 +857,6 @@ const statusLabelMap = {
             </div>
           </div>
 
-          <!-- ПОТОЧНІ ПАРИ АКТИВНОГО ТУРУ -->
           <div v-else-if="t.status === 'live'" class="live-pairings-preview">
             <div class="pairings-head">
               Партії {{ t.currentRound }}-го туру:
@@ -835,7 +874,6 @@ const statusLabelMap = {
             </div>
           </div>
 
-          <!-- КНОПКИ ДІЙ -->
           <div class="tourn-card-footer">
             <button
               type="button"
@@ -845,7 +883,6 @@ const statusLabelMap = {
               {{ t.status === 'finished' ? '📊 Підсумки та таблиця' : `Таблиця і тури (${t.participants.length})` }}
             </button>
 
-            <!-- Кнопка переходу у власну активну партію -->
             <button
               v-if="getMyCurrentMatch(t)"
               type="button"
@@ -855,7 +892,6 @@ const statusLabelMap = {
               ⚔️ Грати партію туру
             </button>
 
-            <!-- Реєстрація / вихід до старту -->
             <button
               v-else-if="t.status === 'upcoming'"
               type="button"
@@ -866,7 +902,6 @@ const statusLabelMap = {
             </button>
           </div>
 
-          <!-- КЕРУВАННЯ ТУРНІРОМ (ПОЧАТИ — засновник або Адмін+; ЗАВЕРШИТИ — Адмін+) -->
           <div
             v-if="canStartTournament(t) || canForceFinishTournament(t) || isAdminOrHigher"
             class="admin-tourn-controls"
@@ -875,9 +910,10 @@ const statusLabelMap = {
               v-if="canStartTournament(t)"
               type="button"
               class="btn-start-tourn"
+              :disabled="isStartingTournamentId === t.id"
               @click="startTournamentNow(t)"
             >
-              ▶ Почати турнір
+              {{ isStartingTournamentId === t.id ? '⏳ Розподіл пар...' : '▶ Почати турнір' }}
             </button>
 
             <button
@@ -902,7 +938,6 @@ const statusLabelMap = {
       </div>
     </div>
 
-    <!-- ПОВНА ТАБЛИЦЯ ТУРНІРУ, ПАРИ ПО ТУРАХ ТА ПОДІУМ ПЕРЕМОЖЦІВ -->
     <Teleport to="body">
       <div
         v-if="selectedTournament"
@@ -921,7 +956,6 @@ const statusLabelMap = {
             <button type="button" class="close-btn" @click="selectedTournamentId = null">✕</button>
           </div>
 
-          <!-- ПОДІУМ ПЕРЕМОЖЦІВ ПІСЛЯ ЗАВЕРШЕННЯ ТУРНІРУ -->
           <div
             v-if="selectedTournament.status === 'finished' && selectedTournament.participants.length > 0"
             class="winners-podium-banner"
@@ -938,7 +972,6 @@ const statusLabelMap = {
             </div>
           </div>
 
-          <!-- КРОС-ТАБЛИЦЯ РЕЗУЛЬТАТІВ ПО ВСІХ ТУРАХ -->
           <div class="standings-table-wrap">
             <table class="standings-table">
               <thead>
@@ -993,7 +1026,6 @@ const statusLabelMap = {
             </table>
           </div>
 
-          <!-- РОЗКЛАД ПАР ПО ТУРАХ -->
           <div v-if="selectedTournament.rounds.length > 0" class="rounds-breakdown">
             <h4>Результати та пари по турах:</h4>
             <div
@@ -1034,7 +1066,6 @@ const statusLabelMap = {
         </div>
       </div>
 
-      <!-- МОДАЛЬНЕ ВІКНО СТВОРЕННЯ ТУРНІРУ -->
       <div
         v-if="showCreateModal"
         class="modal-backdrop"
@@ -1441,6 +1472,11 @@ const statusLabelMap = {
   cursor: pointer;
 }
 
+.admin-tourn-controls button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .admin-tourn-controls button.btn-start-tourn {
   background: rgba(129, 182, 76, 0.2);
   border-color: #81b64c;
@@ -1458,7 +1494,6 @@ const statusLabelMap = {
   margin-left: auto;
 }
 
-/* МОДАЛЬНІ ВІКНА */
 .modal-backdrop {
   position: fixed;
   inset: 0;

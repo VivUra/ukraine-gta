@@ -145,13 +145,24 @@ onMounted(() => {
       liveSeeks.value = items
     })
 
-    const qGames = query(collection(db, 'chess_online_games'), orderBy('createdAt', 'desc'), limit(20))
+    const qGames = query(collection(db, 'chess_online_games'), orderBy('createdAt', 'desc'), limit(30))
     unsubGamesList = onSnapshot(qGames, (snap) => {
       const games = []
+      const meLower = myPlayerNick.value.trim().toLowerCase()
       snap.forEach((docSnap) => {
         const d = docSnap.data()
         if (d.status === 'active') {
           games.push({ id: docSnap.id, ...d })
+          // Автоматичний вхід, якщо гравець у лобі і з'явилася його активна турнірна партія
+          const wNick = d.white?.nick?.trim().toLowerCase()
+          const bNick = d.black?.nick?.trim().toLowerCase()
+          if (
+            d.tournamentId &&
+            (wNick === meLower || bNick === meLower) &&
+            !activeGameId.value
+          ) {
+            joinOnlineGame(docSnap.id)
+          }
         }
       })
       activeOnlineGames.value = games
@@ -407,7 +418,7 @@ const bottomPlayer = computed(() => {
 })
 
 const formatClock = (ms) => {
-  const safe = Math.max(0, ms)
+  const safe = Math.max(0, Number(ms) || 0)
   const totalSec = Math.floor(safe / 1000)
   const mins = Math.floor(totalSec / 60)
   const secs = totalSec % 60
@@ -450,32 +461,44 @@ const joinOnlineGame = (gameId) => {
   unsubActiveGame = onSnapshot(doc(db, 'chess_online_games', gameId), (snap) => {
     if (!snap.exists()) return
     const d = snap.data()
-    gameMeta.white = d.white
-    gameMeta.black = d.black
-    gameMeta.minutes = d.minutes
-    gameMeta.increment = d.increment
-    gameMeta.rated = d.rated
-    gameMeta.status = d.status
+    gameMeta.white = {
+      nick: d.white?.nick || 'Білі',
+      elo: d.white?.elo ?? 1200,
+      avatar: d.white?.avatar || '',
+      flag: d.white?.flag || '🇺🇦'
+    }
+    gameMeta.black = {
+      nick: d.black?.nick || 'Чорні',
+      elo: d.black?.elo ?? 1200,
+      avatar: d.black?.avatar || '',
+      flag: d.black?.flag || '🇺🇦'
+    }
+    gameMeta.minutes = Number(d.minutes ?? (d.baseTimeSec ? Math.round(d.baseTimeSec / 60) : 5))
+    gameMeta.increment = Number(d.increment ?? d.incrementSec ?? 0)
+    gameMeta.rated = d.rated !== false
+    gameMeta.status = d.status || 'active'
     gameMeta.winner = d.winner || ''
     gameMeta.winReason = d.winReason || ''
     gameMeta.drawOfferBy = d.drawOfferBy || ''
-    gameMeta.chat = d.chat || []
-    whiteTimeMs.value = d.whiteTimeMs
-    blackTimeMs.value = d.blackTimeMs
+    gameMeta.chat = Array.isArray(d.chat) ? d.chat : []
+
+    const fallbackMs = gameMeta.minutes * 60 * 1000
+    whiteTimeMs.value = Number.isFinite(d.whiteTimeMs) ? d.whiteTimeMs : fallbackMs
+    blackTimeMs.value = Number.isFinite(d.blackTimeMs) ? d.blackTimeMs : fallbackMs
     if (d.lastMove) lastMove.value = d.lastMove
 
-    if (d.fen !== boardFen.value) {
+    const targetFen = d.fen || new Chess().fen()
+    if (targetFen !== boardFen.value) {
       const prevHistLen = moveHistory.value.length
-      chess.load(d.fen)
-      boardFen.value = d.fen
-      moveHistory.value = d.history || []
+      chess.load(targetFen)
+      boardFen.value = targetFen
+      moveHistory.value = Array.isArray(d.history) ? d.history : Array.isArray(d.moves) ? d.moves : []
 
-      // Якщо суперник зробив хід — відтворюємо точний звук (хід / взяття / шах / мат)
       if (moveHistory.value.length > prevHistLen) {
         const verboseHist = chess.history({ verbose: true })
         const latestMove = verboseHist[verboseHist.length - 1]
         if (latestMove) {
-          boardWidgetRef.value?.playMoveFeedbackSound(latestMove, d.fen)
+          boardWidgetRef.value?.playMoveFeedbackSound(latestMove, targetFen)
         } else {
           boardWidgetRef.value?.playSoundFile('Звук ходу.mp3')
         }
@@ -510,7 +533,8 @@ watch(
     if (newId && activeGameId.value !== newId) {
       joinOnlineGame(newId)
     }
-  }
+  },
+  { immediate: true }
 )
 
 watch(
@@ -690,7 +714,6 @@ const filteredFriendsList = computed(() => {
     .filter((u) => !q || u.nickname?.toLowerCase().includes(q))
 })
 </script>
-
 <template>
   <section class="online-chess-page">
     <!-- ==================== РЕЖИМ 1: ЛОБІ ==================== -->
