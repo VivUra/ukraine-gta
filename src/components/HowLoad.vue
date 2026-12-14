@@ -1,68 +1,201 @@
-<template>
-  <section class="how-to-start">
-    <div class="hero__title-wrapper">
-      <h1 class="hero__title">
-        Як <span class="text-gradient">почати грати</span>
-      </h1>
-    </div>
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { Icon } from '@iconify/vue'
 
+const emit = defineEmits(['start-game'])
+
+const deferredPrompt = ref(null)
+const isInstalled = ref(false)
+const showManualGuide = ref(false)
+const statusNotice = ref('')
+
+const isIosDevice = computed(() => {
+  if (typeof navigator === 'undefined') return false
+  return /iphone|ipad|ipod/i.test(navigator.userAgent)
+})
+
+const handleBeforeInstallPrompt = (e) => {
+  e.preventDefault()
+  deferredPrompt.value = e
+}
+
+const handleAppInstalled = () => {
+  isInstalled.value = true
+  deferredPrompt.value = null
+  showManualGuide.value = false
+  statusNotice.value = 'Ярлик Chess.ua успішно додано на головний екран!'
+}
+
+const installAppShortcut = async () => {
+  if (deferredPrompt.value) {
+    deferredPrompt.value.prompt()
+    const { outcome } = await deferredPrompt.value.userChoice
+    if (outcome === 'accepted') {
+      isInstalled.value = true
+      statusNotice.value = 'Встановлюємо ярлик Chess.ua на головний екран...'
+    }
+    deferredPrompt.value = null
+    return
+  }
+
+  showManualGuide.value = !showManualGuide.value
+}
+
+onMounted(() => {
+  if (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  ) {
+    isInstalled.value = true
+  }
+
+  window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+  window.addEventListener('appinstalled', handleAppInstalled)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+  window.removeEventListener('appinstalled', handleAppInstalled)
+})
+</script>
+
+<template>
+  <section class="install-app-section">
     <div class="container">
-      <div class="content-wrapper">
-        <!-- ЛІВА КОЛОНКА: ВІЗУАЛЬНЕ ПРЕВ'Ю ШАХІВНИЦІ -->
-        <div class="image-preview">
-          <div class="chess-board-card">
-            <div class="board-top-bar">
-              <span class="player-badge">🤖 Бот (1200 Elo)</span>
-              <span class="timer-pill">10:00</span>
+      <h2 class="section-heading">
+        Завантажити <span class="accent-green">Chess.ua</span>
+      </h2>
+
+      <div class="install-showcase-grid">
+        <!-- ЛІВА КАРТКА: ПРЕВ'Ю ЯРЛИКА НА ЕКРАНІ ПРИСТРОЮ -->
+        <div class="device-mockup-wrap">
+          <div class="device-screen-card">
+            <div class="device-status-bar">
+              <span>18:55</span>
+              <span class="device-icons">5G • 100%</span>
             </div>
 
-            <div class="mini-board">
-              <div
-                v-for="sq in 64"
-                :key="sq"
-                class="mini-square"
-                :class="getSquareColor(sq - 1)"
-              >
-                <span class="mini-piece">{{ getInitialPiece(sq - 1) }}</span>
+            <div class="homescreen-grid">
+              <div class="app-tile muted">
+                <div class="tile-box">🌐</div>
+                <span>Браузер</span>
+              </div>
+              <div class="app-tile muted">
+                <div class="tile-box">📷</div>
+                <span>Камера</span>
+              </div>
+              <div class="app-tile muted">
+                <div class="tile-box">💬</div>
+                <span>Чат</span>
+              </div>
+
+              <!-- ЯРЛИК CHESS.UA З КАСТОМНОЮ ІКОНКОЮ -->
+              <div class="app-tile featured-chess" @click="installAppShortcut">
+                <div class="tile-box chess-app-icon">
+                  <img src="/icon.svg" alt="Chess.ua" class="chess-app-svg" />
+                  <span class="install-badge-dot">+</span>
+                </div>
+                <strong>Chess.ua</strong>
               </div>
             </div>
 
-            <div class="board-bottom-bar">
-              <span class="player-badge active">♞ Ти (1200 Elo)</span>
-              <span class="timer-pill active">10:00</span>
+            <div class="mini-board-preview">
+              <div class="mini-preview-head">
+                <span class="mini-app-title">
+                  <img src="/icon.svg" alt="" class="mini-head-icon" />
+                  Chess.ua App
+                </span>
+                <span class="online-pill">● Без адресного рядка</span>
+              </div>
+              <div class="mini-checkers">
+                <span
+                  v-for="n in 16"
+                  :key="n"
+                  :class="(Math.floor((n - 1) / 4) + ((n - 1) % 4)) % 2 === 0 ? 'sq-l' : 'sq-d'"
+                ></span>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- ПРАВА КОЛОНКА: ІНСТРУКЦІЯ У 4 КРОКИ -->
-        <div class="info-steps">
-          <h2 class="title">Розпочати партію дуже легко!</h2>
-          <p class="subtitle">Жодних завантажень — усе працює миттєво у твоєму браузері.</p>
+        <!-- ПРАВА ЧАСТИНА: КНОПКА ЗАВАНТАЖЕННЯ ТА ІНСТРУКЦІЯ -->
+        <div class="install-info-col">
+          <h3>Додай ярлик на головний екран!</h3>
+          <p class="install-subtitle">
+            Встанови <strong>Chess.ua</strong> на телефон або комп’ютер у один клік — іконка з’явиться на головному екрані, а гра відкриватиметься миттєво на весь екран.
+          </p>
 
-          <div class="download-block">
-            <button type="button" class="download-btn" @click="$emit('start-game')">
-              <Icon icon="mdi:chess-knight" height="22" /> Грати в шахи зараз
+          <div class="install-actions-row">
+            <button
+              type="button"
+              class="btn-download-app"
+              @click="installAppShortcut"
+            >
+              <Icon :icon="isInstalled ? 'mdi:check-circle' : 'mdi:download'" class="btn-ico" />
+              <span>
+                {{
+                  isInstalled
+                    ? 'Ярлик уже встановлено'
+                    : 'Завантажити на пристрій'
+                }}
+              </span>
             </button>
-            <div class="os-info">
-              <Icon icon="mdi:devices" class="icon-os" />
-              <span>Працює на ПК, телефоні та планшеті</span>
-            </div>
+
+            <button
+              type="button"
+              class="btn-play-browser"
+              @click="emit('start-game')"
+            >
+              ♟️ Грати у браузері
+            </button>
           </div>
 
-          <hr class="divider" />
+          <p class="platforms-hint">
+            <Icon icon="mdi:cellphone-link" /> Підтримує Android, iPhone (iOS), Windows та macOS
+          </p>
 
-          <h3 class="steps-heading">Як це працює</h3>
+          <div v-if="statusNotice" class="install-success-banner">
+            ✅ {{ statusNotice }}
+          </div>
 
-          <div class="steps-list">
-            <div
-              v-for="step in steps"
-              :key="step.id"
-              class="step-item"
-              :class="{ active: activeStepId === step.id, 'text-muted': activeStepId !== step.id }"
-              @click="setActiveStep(step.id)"
-            >
-              <div class="step-indicator">{{ step.id }}</div>
-              <div class="step-text">{{ step.text }}</div>
+          <!-- Покрокова підказка, якщо браузер вимагає ручного підтвердження (наприклад iOS Safari) -->
+          <div v-if="showManualGuide" class="manual-install-box">
+            <strong v-if="isIosDevice">📱 Як додати ярлик на iPhone / iPad (Safari):</strong>
+            <strong v-else>💻 Як додати ярлик на головний екран:</strong>
+            <ol v-if="isIosDevice">
+              <li>Натисніть кнопку <strong>«Поділитися»</strong> (квадрат зі стрілкою вгору внизу екрана).</li>
+              <li>Прогорніть список і оберіть <strong>«На екран «Додому»»</strong>.</li>
+              <li>Натисніть <strong>«Додати»</strong> — ярлик <strong>Chess.ua</strong> з’явиться серед додатків.</li>
+            </ol>
+            <ol v-else>
+              <li>Натисніть меню браузера (<strong>⋮</strong> або іконку встановлення в адресному рядку справа).</li>
+              <li>Оберіть <strong>«Встановити додаток Chess.ua»</strong> або <strong>«Додати на головний екран»</strong>.</li>
+              <li>Підтвердіть — ярлик одразу з’явиться на робочому столі або екрані смартфона.</li>
+            </ol>
+          </div>
+
+          <div class="steps-list-block">
+            <div class="steps-caption">ПЕРЕВАГИ ВСТАНОВЛЕННЯ</div>
+
+            <div class="step-row">
+              <span class="step-num active">1</span>
+              <p>
+                <strong>Миттєвий запуск у 1 дотик:</strong> не потрібно щоразу відкривати браузер і вводити адресу сайту.
+              </p>
+            </div>
+
+            <div class="step-row">
+              <span class="step-num">2</span>
+              <p>
+                <strong>Повноекранний режим:</strong> шахова дошка займає максимум місця без зайвих вкладок браузера.
+              </p>
+            </div>
+
+            <div class="step-row">
+              <span class="step-num">3</span>
+              <p>
+                <strong>Не займає пам’ять:</strong> легкий веб-ярлик (~1 МБ) завжди має найновішу версію турнірів та головоломок.
+              </p>
             </div>
           </div>
         </div>
@@ -71,347 +204,331 @@
   </section>
 </template>
 
-<script setup>
-import { ref } from 'vue'
-import { Icon } from '@iconify/vue'
-
-defineEmits(['start-game'])
-
-const activeStepId = ref(1)
-
-const steps = ref([
-  {
-    id: 1,
-    text: 'Створи безкоштовний акаунт за 10 секунд — достатньо вказати лише ігровий нікнейм та пароль.'
-  },
-  {
-    id: 2,
-    text: 'Обери режим гри: партія проти комп’ютерного суперника, тренування на тактичних задачах або аналіз дебютів.'
-  },
-  {
-    id: 3,
-    text: 'Перемагай у партіях, розв’язуй задачі та автоматично підвищуй свій особистий рейтинг Elo.'
-  },
-  {
-    id: 4,
-    text: 'Ділися цікавими партіями та обговорюй стратегії з іншими шахістами на форумі Chess.ua!'
-  }
-])
-
-const setActiveStep = (id) => {
-  activeStepId.value = id
-}
-
-const getSquareColor = (index) => {
-  const row = Math.floor(index / 8)
-  const col = index % 8
-  return (row + col) % 2 === 0 ? 'light' : 'dark'
-}
-
-const initialPieces = {
-  0: '♜', 1: '♞', 2: '♝', 3: '♛', 4: '♚', 5: '♝', 6: '♞', 7: '♜',
-  8: '♟', 9: '♟', 10: '♟', 11: '♟', 12: '♟', 13: '♟', 14: '♟', 15: '♟',
-  48: '♙', 49: '♙', 50: '♙', 51: '♙', 52: '♙', 53: '♙', 54: '♙', 55: '♙',
-  56: '♖', 57: '♘', 58: '♗', 59: '♕', 60: '♔', 61: '♗', 62: '♘', 63: '♖'
-}
-
-const getInitialPiece = (index) => initialPieces[index] || ''
-</script>
-
 <style scoped>
-.how-to-start {
-  background-color: #1a1917;
-  color: #ffffff;
-  padding: 50px 0 70px;
-  border-bottom: 1px solid #312e2b;
-  overflow: hidden;
+.install-app-section {
+  padding: 64px 0;
+  background: #1a1917;
+  border-top: 1px solid #2b2926;
 }
 
-.hero__title-wrapper {
-  overflow: hidden;
+.section-heading {
   text-align: center;
-  margin-bottom: 10px;
-}
-
-.hero__title {
-  font-size: 46px;
+  font-size: 34px;
   font-weight: 900;
-  letter-spacing: -0.5px;
+  margin-bottom: 42px;
   color: #ffffff;
-  margin: 0;
-  line-height: 1.15;
 }
 
-.text-gradient {
+.accent-green {
   color: #81b64c;
-  display: inline-block;
 }
 
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 40px 24px 0;
-}
-
-.content-wrapper {
-  display: flex;
+.install-showcase-grid {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 48px;
   align-items: center;
-  justify-content: space-between;
-  gap: 56px;
+  max-width: 980px;
+  margin: 0 auto;
 }
 
-/* ЛІВА КОЛОНКА: ШАХОВА ДОШКА */
-.image-preview {
-  flex: 1;
+.device-mockup-wrap {
   display: flex;
   justify-content: center;
-  perspective: 1200px;
 }
 
-.chess-board-card {
-  background: #262421;
-  border: 1px solid #3c3a37;
-  border-radius: 14px;
-  padding: 16px;
-  width: 100%;
-  max-width: 400px;
-  transform: rotateY(10deg) rotateX(2deg) scale(1);
-  box-shadow: -18px 18px 45px rgba(0, 0, 0, 0.55);
-  transition: transform 0.5s cubic-bezier(0.25, 1, 0.5, 1), border-color 0.3s ease;
+.device-screen-card {
+  width: 290px;
+  background: linear-gradient(160deg, #2b2926 0%, #1d1b19 100%);
+  border: 3px solid #3c3a37;
+  border-radius: 28px;
+  padding: 16px 18px 20px;
+  box-shadow: 0 22px 45px rgba(0, 0, 0, 0.55);
 }
 
-.image-preview:hover .chess-board-card {
-  transform: rotateY(2deg) rotateX(0deg) scale(1.03);
-  border-color: #81b64c;
-}
-
-.board-top-bar,
-.board-bottom-bar {
+.device-status-bar {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 6px 4px;
-}
-
-.board-top-bar {
-  margin-bottom: 10px;
-}
-
-.board-bottom-bar {
-  margin-top: 10px;
-}
-
-.player-badge {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
   color: #989795;
+  margin-bottom: 18px;
 }
 
-.player-badge.active {
-  color: #ffffff;
+.homescreen-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
 }
 
-.timer-pill {
-  background: #1a1917;
-  border: 1px solid #3c3a37;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 800;
+.app-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
   color: #989795;
 }
 
-.timer-pill.active {
-  color: #81b64c;
-  border-color: #81b64c;
-}
-
-.mini-board {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  aspect-ratio: 1 / 1;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 2px solid #3c3a37;
-}
-
-.mini-square {
+.tile-box {
+  width: 50px;
+  height: 50px;
+  border-radius: 13px;
+  background: #312e2b;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 22px;
-  user-select: none;
 }
 
-.mini-square.light {
-  background-color: #eeeed2;
-  color: #1a1917;
-}
-
-.mini-square.dark {
-  background-color: #769656;
-  color: #1a1917;
-}
-
-/* ПРАВА КОЛОНКА */
-.info-steps {
-  flex: 1;
-}
-
-.title {
-  font-size: 30px;
-  font-weight: 800;
-  margin: 0 0 10px 0;
+.app-tile.featured-chess {
+  cursor: pointer;
   color: #ffffff;
 }
 
-.subtitle {
-  color: #989795;
-  font-size: 15px;
-  margin: 0 0 28px 0;
+.chess-app-icon {
+  position: relative;
+  background: transparent;
+  padding: 0;
+  box-shadow: 0 6px 18px rgba(129, 182, 76, 0.45);
+  animation: iconFloatPulse 2.4s ease-in-out infinite;
 }
 
-.download-block {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
+.chess-app-svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 13px;
+  display: block;
 }
 
-.download-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  background: #81b64c;
-  color: #fff;
-  border: none;
-  font-weight: 800;
-  padding: 15px 28px;
-  border-radius: 10px;
-  font-size: 15px;
-  cursor: pointer;
-  box-shadow: 0 4px 18px rgba(129, 182, 76, 0.25);
-  transition: background-color 0.2s ease, transform 0.15s ease;
-}
-
-.download-btn:hover {
-  background: #95bb4a;
-  transform: translateY(-2px);
-}
-
-.os-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #989795;
-  font-size: 13.5px;
-}
-
-.icon-os {
+.install-badge-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
   width: 18px;
   height: 18px;
-  color: #81b64c;
-}
-
-.divider {
-  border: 0;
-  height: 1px;
-  background: #312e2b;
-  margin: 32px 0 24px 0;
-}
-
-.steps-heading {
-  color: #81b64c;
+  border-radius: 50%;
+  background: #81b64c;
+  color: #1a1917;
   font-size: 13px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  margin: 0 0 20px 0;
-  border-left: 3px solid #81b64c;
-  padding-left: 10px;
-}
-
-.steps-list {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  position: relative;
-}
-
-.step-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  cursor: pointer;
-  transition: opacity 0.25s ease;
-}
-
-.step-indicator {
-  width: 24px;
-  height: 24px;
-  background-color: #262421;
-  border: 1px solid #3c3a37;
-  border-radius: 6px;
-  flex-shrink: 0;
+  font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes iconFloatPulse {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.05); }
+}
+
+.mini-board-preview {
+  background: #262421;
+  border: 1px solid #3c3a37;
+  border-radius: 14px;
+  padding: 10px;
+}
+
+.mini-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
   font-weight: 800;
-  color: #989795;
-  transition: all 0.25s ease;
+  margin-bottom: 8px;
 }
 
-.step-text {
-  font-size: 15px;
+.mini-app-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mini-head-icon {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+}
+
+.online-pill {
+  color: #81b64c;
+  font-size: 10px;
+}
+
+.mini-checkers {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: 96px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.sq-l {
+  background: #ebecd0;
+}
+
+.sq-d {
+  background: #739552;
+}
+
+.install-info-col h3 {
+  font-size: 26px;
+  font-weight: 900;
+  margin-bottom: 8px;
+}
+
+.install-subtitle {
+  color: #b8b6b3;
+  font-size: 14.5px;
   line-height: 1.55;
-  color: #e5e7eb;
+  margin-bottom: 20px;
 }
 
-.text-muted {
-  opacity: 0.45;
+.install-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
-.step-item:hover {
-  opacity: 0.85;
-}
-
-.step-item.active {
-  opacity: 1;
-}
-
-.step-item.active .step-indicator {
+.btn-download-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   background: #81b64c;
-  border-color: #81b64c;
   color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 13px 22px;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #5d8734;
+  transition: background 0.15s ease, transform 0.1s ease;
 }
 
-@media (max-width: 1024px) {
-  .content-wrapper {
-    flex-direction: column-reverse;
-    gap: 36px;
-  }
-
-  .chess-board-card {
-    transform: none;
-  }
-
-  .image-preview:hover .chess-board-card {
-    transform: scale(1.02);
-  }
-
-  .hero__title {
-    font-size: 36px;
-  }
+.btn-download-app:hover {
+  background: #95bb4a;
 }
 
-@media (max-width: 767px) {
-  .hero__title {
-    font-size: 30px;
-  }
+.btn-download-app:active {
+  transform: translateY(2px);
+}
 
-  .mini-square {
-    font-size: 18px;
+.btn-ico {
+  font-size: 20px;
+}
+
+.btn-play-browser {
+  background: #2b2926;
+  color: #ffffff;
+  border: 1px solid #45423e;
+  border-radius: 8px;
+  padding: 13px 18px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-play-browser:hover {
+  background: #363430;
+}
+
+.platforms-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #989795;
+  font-size: 12.5px;
+  margin-bottom: 18px;
+}
+
+.install-success-banner {
+  background: rgba(129, 182, 76, 0.16);
+  border: 1px solid #81b64c;
+  color: #d9f99d;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+
+.manual-install-box {
+  background: #262421;
+  border: 1px solid #81b64c;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+
+.manual-install-box strong {
+  display: block;
+  color: #a3e635;
+  margin-bottom: 6px;
+}
+
+.manual-install-box ol {
+  padding-left: 18px;
+  list-style: decimal;
+  color: #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.steps-list-block {
+  border-top: 1px solid #2e2c29;
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.steps-caption {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: #989795;
+  border-left: 3px solid #81b64c;
+  padding-left: 8px;
+}
+
+.step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13.5px;
+  color: #cfcdc9;
+}
+
+.step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: #2b2926;
+  color: #989795;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.step-num.active {
+  background: #81b64c;
+  color: #1a1917;
+}
+
+@media (max-width: 820px) {
+  .install-showcase-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
   }
 }
 </style>
