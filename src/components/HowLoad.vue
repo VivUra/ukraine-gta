@@ -9,6 +9,17 @@ const isInstalled = ref(false)
 const showManualGuide = ref(false)
 const statusNotice = ref('')
 
+// Вбудована іконка (гарантовано працює при збірці на Vercel без помилок шляхів)
+const appIconSvg = `data:image/svg+xml;utf8,${encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#141920"/>
+  <rect x="20" y="20" width="20" height="20" rx="5" fill="#1f8e3d"/>
+  <rect x="88" y="88" width="20" height="20" rx="5" fill="#1f8e3d"/>
+  <rect x="40" y="94" width="52" height="8" rx="4" fill="#1f8e3d"/>
+  <path d="M40 90h48v-7l-7-6c-3-11 2-22 10-30l-7-13-13-6-5-7-6 7c-10 4-18 13-20 24l11 5 6-5c1 8-4 17-12 23l-5 7v8z" fill="#f3f4f6"/>
+</svg>
+`)}`
+
 const isIosDevice = computed(() => {
   if (typeof navigator === 'undefined') return false
   return /iphone|ipad|ipod/i.test(navigator.userAgent)
@@ -92,7 +103,7 @@ onUnmounted(() => {
               <!-- ЯРЛИК CHESS.UA З КАСТОМНОЮ ІКОНКОЮ -->
               <div class="app-tile featured-chess" @click="installAppShortcut">
                 <div class="tile-box chess-app-icon">
-                  <img src="/icon.svg" alt="Chess.ua" class="chess-app-svg" />
+                  <img :src="appIconSvg" alt="Chess.ua" class="chess-app-svg" />
                   <span class="install-badge-dot">+</span>
                 </div>
                 <strong>Chess.ua</strong>
@@ -102,7 +113,7 @@ onUnmounted(() => {
             <div class="mini-board-preview">
               <div class="mini-preview-head">
                 <span class="mini-app-title">
-                  <img src="/icon.svg" alt="" class="mini-head-icon" />
+                  <img :src="appIconSvg" alt="" class="mini-head-icon" />
                   Chess.ua App
                 </span>
                 <span class="online-pill">● Без адресного рядка</span>
