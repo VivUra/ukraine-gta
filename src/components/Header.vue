@@ -212,6 +212,11 @@ const moderationFlyoutItem = computed(() => {
   ]
   if (isLeadDeveloper.value) {
     items.push({ label: 'Заявки FIDE', icon: '🌐', action: () => openModerationSection('fide') })
+    items.push({
+      label: 'Карбованці гравців',
+      icon: '🪙',
+      action: () => openModerationSection('karbovantsi')
+    })
   }
   if (isAdminOrHigher.value) {
     items.push({ divider: true })
@@ -321,7 +326,10 @@ onUnmounted(() => {
 
       <!-- Рахунок Карбованців угорі сайдбару -->
       <div v-if="currentUser" style="padding: 4px 10px 8px;">
-        <KarbovanetsBadge style="width: 100%; justify-content: space-between;" @click="handleItemClick(() => emit('open-donate'))" />
+        <KarbovanetsBadge
+          style="width: 100%; justify-content: space-between;"
+          @click="handleItemClick(() => emit('open-donate'))"
+        />
       </div>
 
       <nav class="sidebar-nav">

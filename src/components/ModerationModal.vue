@@ -1,5 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
+import { doc, updateDoc, increment } from 'firebase/firestore'
+import { db } from '../firebase.js'
 import {
   ROLES_HIERARCHY,
   EXTRA_BADGES,
@@ -35,6 +37,11 @@ const punishType = ref('mute')
 const punishDuration = ref(60)
 const punishReason = ref('')
 const statusToast = ref('')
+
+// Керування Карбованцями (лише для Головного розробника)
+const krbMode = ref('add') // 'add' | 'subtract' | 'set'
+const krbAmount = ref(100)
+const isSavingKrb = ref(false)
 
 // Підтвердження видалення акаунту (лише для Головного розробника)
 const deleteConfirmNick = ref('')
@@ -170,6 +177,40 @@ const handleRemovePunishment = async (type) => {
   showSuccess(type === 'ban' ? 'Бан знято!' : 'Мут знято!')
 }
 
+// Керування Карбованцями гравця (тільки Головний розробник)
+const handleApplyKarbovantsi = async () => {
+  if (!isLeadDeveloper.value || !selectedUser.value || isSavingKrb.value) return
+
+  const amount = Math.floor(Number(krbAmount.value))
+  if (!Number.isFinite(amount) || amount < 0) {
+    alert('Введіть коректне число Карбованців (0 або більше).')
+    return
+  }
+
+  isSavingKrb.value = true
+  try {
+    const userRef = doc(db, 'chess_users', selectedUser.value.id)
+    const currentBal = Number(selectedUser.value.karbovantsi ?? 0)
+    const targetNick = selectedUser.value.nickname
+
+    if (krbMode.value === 'add') {
+      await updateDoc(userRef, { karbovantsi: increment(amount) })
+      showSuccess(`Нараховано +${amount} К гравцю ${targetNick}!`)
+    } else if (krbMode.value === 'subtract') {
+      const nextBal = Math.max(0, currentBal - amount)
+      await updateDoc(userRef, { karbovantsi: nextBal })
+      showSuccess(`Списано ${amount} К у ${targetNick}. Залишок: ${nextBal} К.`)
+    } else if (krbMode.value === 'set') {
+      await updateDoc(userRef, { karbovantsi: amount })
+      showSuccess(`Встановлено баланс ${amount} К для ${targetNick}.`)
+    }
+  } catch (err) {
+    alert(err?.message || 'Помилка під час оновлення балансу Карбованців.')
+  } finally {
+    isSavingKrb.value = false
+  }
+}
+
 const handleDeleteAccount = async () => {
   if (!canDeleteSelectedUser.value || !selectedUser.value || isDeletingUser.value) return
 
@@ -280,6 +321,15 @@ const copyText = (text) => {
         >
           🌐 Заявки FIDE
           <span v-if="pendingFideCount" class="mod-counter-badge">{{ pendingFideCount }}</span>
+        </button>
+        <button
+          v-if="isLeadDeveloper"
+          type="button"
+          class="mod-tab-btn"
+          :class="{ active: activeModTab === 'karbovantsi' }"
+          @click="activeModTab = 'karbovantsi'"
+        >
+          🪙 Карбованці
         </button>
       </div>
 
@@ -484,7 +534,7 @@ const copyText = (text) => {
         </div>
       </div>
 
-      <!-- ВКЛАДКИ 1 ТА 2: РОЛІ ТА ПОКАРАННЯ -->
+      <!-- ВКЛАДКИ 1, 2 ТА 4: РОЛІ, ПОКАРАННЯ, КАРБОВАНЦІ -->
       <div v-else class="mod-body-grid">
         <!-- Ліва колонка: список користувачів -->
         <div class="mod-users-sidebar">
@@ -506,7 +556,9 @@ const copyText = (text) => {
             >
               <div class="mu-top">
                 <strong>{{ u.nickname }}</strong>
-                <span class="mu-elo">{{ u.elo || 1200 }}</span>
+                <span class="mu-elo">
+                  {{ activeModTab === 'karbovantsi' ? `🪙 ${Number(u.karbovantsi ?? 0)} К` : (u.elo || 1200) }}
+                </span>
               </div>
               <div class="mu-roles-row">
                 <span
@@ -531,14 +583,17 @@ const copyText = (text) => {
         <!-- Права колонка: керування обраним гравцем -->
         <div class="mod-actions-panel">
           <div v-if="!selectedUser" class="mod-empty-pick">
-            Оберіть гравця зі списку ліворуч, щоб змінити ролі або видати покарання.
+            Оберіть гравця зі списку ліворуч, щоб змінити ролі, видати покарання або керувати Карбованцями.
           </div>
 
           <template v-else>
             <div class="selected-user-banner">
               <div>
                 <h3>{{ selectedUser.nickname }}</h3>
-                <span>Elo: {{ selectedUser.elo || 1200 }} • Бали: {{ selectedUser.points || 10 }}</span>
+                <span>
+                  Elo: {{ selectedUser.elo || 1200 }} • Бали: {{ selectedUser.points || 10 }} •
+                  <strong style="color: #fde047;">🪙 {{ Number(selectedUser.karbovantsi ?? 0).toLocaleString('uk-UA') }} К</strong>
+                </span>
               </div>
               <div class="punish-status-badges">
                 <span v-if="selectedUser.banUntil > Date.now()" class="status-pill ban">
@@ -593,6 +648,57 @@ const copyText = (text) => {
               <button type="button" class="btn-mod-green" @click="handleSaveRoles">
                 Зберегти обрані ролі
               </button>
+            </div>
+
+            <!-- Вкладка 4: Керування Карбованцями (Тільки Головний розробник) -->
+            <div v-else-if="activeModTab === 'karbovantsi' && isLeadDeveloper" class="mod-section-box">
+              <h4>🪙 Керування балансом Карбованців (Тільки Головний розробник)</h4>
+
+              <div class="punish-form-grid">
+                <select v-model="krbMode">
+                  <option value="add">➕ Нарахувати Карбованці (+)</option>
+                  <option value="subtract">➖ Списати Карбованці (-)</option>
+                  <option value="set">🎯 Встановити точний баланс (=)</option>
+                </select>
+
+                <input
+                  v-model.number="krbAmount"
+                  type="number"
+                  min="0"
+                  placeholder="Кількість Карбованців"
+                />
+              </div>
+
+              <div class="punish-btns-row" style="margin-top: 10px; flex-wrap: wrap;">
+                <button
+                  v-for="preset in [50, 100, 200, 500, 1000]"
+                  :key="preset"
+                  type="button"
+                  class="btn-mod-secondary"
+                  @click="krbAmount = preset"
+                >
+                  {{ preset }} К
+                </button>
+              </div>
+
+              <div class="punish-btns-row" style="margin-top: 12px;">
+                <button
+                  type="button"
+                  class="btn-mod-green"
+                  :disabled="isSavingKrb"
+                  @click="handleApplyKarbovantsi"
+                >
+                  {{
+                    isSavingKrb
+                      ? 'Збереження...'
+                      : krbMode === 'add'
+                        ? `Нарахувати +${krbAmount || 0} К`
+                        : krbMode === 'subtract'
+                          ? `Списати -${krbAmount || 0} К`
+                          : `Встановити ${krbAmount || 0} К`
+                  }}
+                </button>
+              </div>
             </div>
 
             <!-- Вкладка 2: Видача покарань та видалення акаунту -->
