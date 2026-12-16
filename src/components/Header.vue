@@ -25,6 +25,7 @@ const emit = defineEmits([
   'open-clubs',
   'open-rules',
   'open-fide',
+  'open-donate',
   'open-analysis',
   'open-stats',
   'open-tournaments',
@@ -63,9 +64,9 @@ const isAdminOrHigher = computed(() => {
 const isLeadDeveloper = computed(() => {
   if (!currentUser.value) return false
   const role = currentUser.value.role
-  if (role === 'lead-dev' || role === 'Головний розробник') return true
+  if (role === 'lead-dev' || role === 'lead_dev' || role === 'Головний розробник') return true
   const leadDevRole = ROLES_HIERARCHY.find(
-    (r) => r.id === 'lead-dev' || r.label === 'Головний розробник'
+    (r) => r.id === 'lead_dev' || r.id === 'lead-dev' || r.label === 'Головний розробник'
   )
   return leadDevRole ? getRoleLevel(currentUser.value) >= leadDevRole.level : false
 })
@@ -197,7 +198,8 @@ const menuItems = [
       { label: 'Правила платформи', icon: '⚖️', action: () => emit('open-rules') },
       { label: 'База даних партій', icon: '🗄️', action: () => emit('open-history') },
       { divider: true },
-      { label: 'Профіль та фото FIDE', icon: '🌐', action: () => emit('open-fide') }
+      { label: 'Профіль та фото FIDE', icon: '🌐', action: () => emit('open-fide') },
+      { label: 'Підтримати проєкт', icon: '💚', action: () => emit('open-donate') }
     ]
   }
 ]
@@ -327,7 +329,8 @@ onUnmounted(() => {
               active:
                 (item.isForumTrigger && (activePage === 'forum' || activePage === 'clubs')) ||
                 (item.id === 'train' && activePage === 'analysis') ||
-                (item.id === 'other' && (activePage === 'rules' || activePage === 'fide')) ||
+                (item.id === 'other' &&
+                  (activePage === 'rules' || activePage === 'fide' || activePage === 'donate')) ||
                 (item.id === 'puzzles' && activePage === 'puzzles') ||
                 (item.id === 'play' &&
                   (activePage === 'bots' ||

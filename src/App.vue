@@ -18,6 +18,7 @@ import Forum from './components/Forum.vue'
 import ClubsView from './components/ClubsView.vue'
 import PlatformRulesView from './components/PlatformRulesView.vue'
 import FideProfileView from './components/FideProfileView.vue'
+import DonateView from './components/DonateView.vue'
 import AnalysisBoardView from './components/AnalysisBoardView.vue'
 import UserProfileView from './components/UserProfileView.vue'
 import StatsView from './components/StatsView.vue'
@@ -38,6 +39,7 @@ const resolveRouteFromUrl = () => {
   if (path.startsWith('/clubs')) return { page: 'clubs', nick: '', gameId: '' }
   if (path.startsWith('/rules')) return { page: 'rules', nick: '', gameId: '' }
   if (path.startsWith('/fide')) return { page: 'fide', nick: '', gameId: '' }
+  if (path.startsWith('/donate')) return { page: 'donate', nick: '', gameId: '' }
   if (path.startsWith('/analysis')) return { page: 'analysis', nick: '', gameId: '' }
   if (path.startsWith('/stats')) return { page: 'stats', nick: '', gameId: '' }
   if (path.startsWith('/tournaments')) return { page: 'tournaments', nick: '', gameId: '' }
@@ -94,17 +96,19 @@ const navigateTo = (page, param = '') => {
             ? '/rules'
             : page === 'fide'
               ? '/fide'
-              : page === 'analysis'
-                ? '/analysis'
-                : page === 'stats'
-                  ? '/stats'
-                  : page === 'tournaments'
-                    ? '/tournaments'
-                    : page === 'history'
-                      ? '/history'
-                      : page === 'bots'
-                        ? '/play/bots'
-                        : '/'
+              : page === 'donate'
+                ? '/donate'
+                : page === 'analysis'
+                  ? '/analysis'
+                  : page === 'stats'
+                    ? '/stats'
+                    : page === 'tournaments'
+                      ? '/tournaments'
+                      : page === 'history'
+                        ? '/history'
+                        : page === 'bots'
+                          ? '/play/bots'
+                          : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -190,6 +194,7 @@ onUnmounted(() => {
       @open-clubs="navigateTo('clubs')"
       @open-rules="navigateTo('rules')"
       @open-fide="navigateTo('fide')"
+      @open-donate="navigateTo('donate')"
       @open-analysis="navigateTo('analysis')"
       @open-stats="navigateTo('stats')"
       @open-tournaments="navigateTo('tournaments')"
@@ -288,6 +293,11 @@ onUnmounted(() => {
       <!-- Профіль та фото FIDE (/fide) -->
       <main v-else-if="currentPage === 'fide'" class="app-main">
         <FideProfileView />
+      </main>
+
+      <!-- Підтримати проєкт / Monobank Банка (/donate) -->
+      <main v-else-if="currentPage === 'donate'" class="app-main">
+        <DonateView />
       </main>
 
       <!-- Аналіз партій (/analysis) -->
