@@ -24,6 +24,7 @@ const emit = defineEmits([
   'open-forum',
   'open-clubs',
   'open-rules',
+  'open-fide',
   'open-analysis',
   'open-stats',
   'open-tournaments',
@@ -57,6 +58,16 @@ const isAdminOrHigher = computed(() => {
   const adminRole = ROLES_HIERARCHY.find((r) => r.id === 'admin')
   const adminLvl = adminRole ? adminRole.level : 10
   return getRoleLevel(currentUser.value) >= adminLvl
+})
+
+const isLeadDeveloper = computed(() => {
+  if (!currentUser.value) return false
+  const role = currentUser.value.role
+  if (role === 'lead-dev' || role === 'Головний розробник') return true
+  const leadDevRole = ROLES_HIERARCHY.find(
+    (r) => r.id === 'lead-dev' || r.label === 'Головний розробник'
+  )
+  return leadDevRole ? getRoleLevel(currentUser.value) >= leadDevRole.level : false
 })
 
 const sidebarAvatar = computed(() => {
@@ -184,7 +195,9 @@ const menuItems = [
     action: () => emit('open-rules'),
     subItems: [
       { label: 'Правила платформи', icon: '⚖️', action: () => emit('open-rules') },
-      { label: 'База даних партій', icon: '🗄️', action: () => emit('open-history') }
+      { label: 'База даних партій', icon: '🗄️', action: () => emit('open-history') },
+      { divider: true },
+      { label: 'Профіль та фото FIDE', icon: '🌐', action: () => emit('open-fide') }
     ]
   }
 ]
@@ -194,6 +207,9 @@ const moderationFlyoutItem = computed(() => {
     { label: 'Видача ролей', icon: '👑', action: () => openModerationSection('roles') },
     { label: 'Видача покарань', icon: '⚖️', action: () => openModerationSection('punishments') }
   ]
+  if (isLeadDeveloper.value) {
+    items.push({ label: 'Заявки FIDE', icon: '🌐', action: () => openModerationSection('fide') })
+  }
   if (isAdminOrHigher.value) {
     items.push({ divider: true })
     items.push({ label: 'Масова розсилка', icon: '📢', action: () => openBroadcastModal() })
@@ -311,7 +327,7 @@ onUnmounted(() => {
               active:
                 (item.isForumTrigger && (activePage === 'forum' || activePage === 'clubs')) ||
                 (item.id === 'train' && activePage === 'analysis') ||
-                (item.id === 'other' && activePage === 'rules') ||
+                (item.id === 'other' && (activePage === 'rules' || activePage === 'fide')) ||
                 (item.id === 'puzzles' && activePage === 'puzzles') ||
                 (item.id === 'play' &&
                   (activePage === 'bots' ||

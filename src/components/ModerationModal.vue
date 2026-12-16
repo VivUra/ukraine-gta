@@ -11,6 +11,12 @@ import {
 } from '../rolesConfig.js'
 import { currentUser, assignUserRoles, punishUser, unpunishUser } from '../utils/storage.js'
 import { allUsersList, initForumListeners, deleteUserAccount } from '../forumStore.js'
+import {
+  fideRequests,
+  initFideRequestsListener,
+  updateFideRequestStatus,
+  deleteFideRequest
+} from '../utils/fideRequestsStore.js'
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false },
@@ -34,6 +40,12 @@ const statusToast = ref('')
 const deleteConfirmNick = ref('')
 const isDeletingUser = ref(false)
 
+// Заявки FIDE (лише для Головного розробника)
+const fideFilter = ref('all') // 'all' | 'pending' | 'photo' | 'register'
+const selectedFideReq = ref(null)
+const adminNoteInput = ref('')
+const assignedFideIdInput = ref('')
+
 watch(
   () => props.initialTab,
   (val) => {
@@ -52,6 +64,7 @@ watch(
 
 onMounted(() => {
   initForumListeners()
+  initFideRequestsListener()
 })
 
 const hasAccess = computed(() => canAccessModeration(currentUser.value))
@@ -62,6 +75,19 @@ const isLeadDeveloper = computed(() => {
   if (!currentUser.value) return false
   const roles = normalizeUserRoles(currentUser.value)
   return roles.includes('lead_dev') || myLevel.value >= 14
+})
+
+const pendingFideCount = computed(
+  () => fideRequests.value.filter((r) => r.status === 'pending').length
+)
+
+const filteredFideRequests = computed(() => {
+  return fideRequests.value.filter((item) => {
+    if (fideFilter.value === 'pending') return item.status === 'pending'
+    if (fideFilter.value === 'photo') return item.goalType === 'photo'
+    if (fideFilter.value === 'register') return item.goalType === 'register'
+    return true
+  })
 })
 
 const filteredUsers = computed(() => {
@@ -169,6 +195,52 @@ const handleDeleteAccount = async () => {
     isDeletingUser.value = false
   }
 }
+
+// Методи для вкладки FIDE
+const openFideDetails = (req) => {
+  selectedFideReq.value = req
+  adminNoteInput.value = req.adminNote || ''
+  assignedFideIdInput.value = req.assignedFideId || req.fideId || ''
+}
+
+const saveFideDecision = async (newStatus) => {
+  if (!selectedFideReq.value || !isLeadDeveloper.value) return
+  await updateFideRequestStatus(selectedFideReq.value.id, {
+    status: newStatus,
+    adminNote: adminNoteInput.value.trim(),
+    assignedFideId: assignedFideIdInput.value.trim()
+  })
+  selectedFideReq.value = {
+    ...selectedFideReq.value,
+    status: newStatus,
+    adminNote: adminNoteInput.value.trim(),
+    assignedFideId: assignedFideIdInput.value.trim()
+  }
+  showSuccess('Статус заявки FIDE оновлено!')
+}
+
+const handleDeleteFideReq = async (id) => {
+  if (!isLeadDeveloper.value) return
+  if (!confirm('Видалити цю заявку FIDE назавжди?')) return
+  await deleteFideRequest(id)
+  selectedFideReq.value = null
+  showSuccess('Заявку FIDE видалено.')
+}
+
+const downloadBase64File = (dataUrl, fileName) => {
+  const a = document.createElement('a')
+  a.href = dataUrl
+  a.download = fileName || 'fide_file.jpg'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+}
+
+const copyText = (text) => {
+  if (!text) return
+  navigator.clipboard?.writeText(text)
+  showSuccess(`Скопійовано: ${text}`)
+}
 </script>
 
 <template>
@@ -199,13 +271,221 @@ const handleDeleteAccount = async () => {
         >
           ⚖️ Видача покарань
         </button>
+        <button
+          v-if="isLeadDeveloper"
+          type="button"
+          class="mod-tab-btn"
+          :class="{ active: activeModTab === 'fide' }"
+          @click="activeModTab = 'fide'"
+        >
+          🌐 Заявки FIDE
+          <span v-if="pendingFideCount" class="mod-counter-badge">{{ pendingFideCount }}</span>
+        </button>
       </div>
 
       <div v-if="statusToast" class="mod-toast">
         ✓ {{ statusToast }}
       </div>
 
-      <div class="mod-body-grid">
+      <!-- ВКЛАДКА 3: ЗАЯВКИ FIDE (ВИКЛЮЧНО ДЛЯ ГОЛОВНОГО РОЗРОБНИКА) -->
+      <div v-if="activeModTab === 'fide' && isLeadDeveloper" class="fide-mod-panel">
+        <div class="fide-mod-filters">
+          <button
+            type="button"
+            :class="{ active: fideFilter === 'all' }"
+            @click="fideFilter = 'all'"
+          >
+            Усі ({{ fideRequests.length }})
+          </button>
+          <button
+            type="button"
+            :class="{ active: fideFilter === 'pending' }"
+            @click="fideFilter = 'pending'"
+          >
+            Нові ({{ pendingFideCount }})
+          </button>
+          <button
+            type="button"
+            :class="{ active: fideFilter === 'photo' }"
+            @click="fideFilter = 'photo'"
+          >
+            📸 Фото профілю
+          </button>
+          <button
+            type="button"
+            :class="{ active: fideFilter === 'register' }"
+            @click="fideFilter = 'register'"
+          >
+            🪪 Реєстрація FIDE ID
+          </button>
+        </div>
+
+        <div v-if="!filteredFideRequests.length" class="mod-empty-pick">
+          Заявок у цій категорії поки немає.
+        </div>
+
+        <div v-else class="fide-mod-list">
+          <div
+            v-for="req in filteredFideRequests"
+            :key="req.id"
+            class="fide-mod-row"
+            :class="{ selected: selectedFideReq?.id === req.id }"
+            @click="openFideDetails(req)"
+          >
+            <div class="fide-mod-left">
+              <span class="fide-pill-type">
+                {{ req.goalType === 'photo' ? '📸 Фото FIDE' : '🪪 Новий FIDE ID' }}
+              </span>
+              <strong>{{ req.fullNameLat }}</strong>
+              <span v-if="req.fullNameUa" class="muted-ua"> ({{ req.fullNameUa }})</span>
+              <div class="fide-mod-meta">
+                Акаунт: <strong>{{ req.applicantUsername }}</strong> • Д.н.: {{ req.birthDate }} • {{ req.regionCity || req.federation }}
+              </div>
+            </div>
+
+            <div class="fide-mod-right">
+              <span class="fide-st-pill" :class="req.status">
+                {{
+                  req.status === 'approved'
+                    ? 'Схвалено'
+                    : req.status === 'clarification'
+                      ? 'Уточнення'
+                      : req.status === 'rejected'
+                        ? 'Відхилено'
+                        : 'Нова'
+                }}
+              </span>
+              <button type="button" class="btn-open-fide">Відкрити</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ДЕТАЛЬНИЙ ПЕРЕГЛЯД АНКЕТИ -->
+        <div v-if="selectedFideReq" class="fide-detail-card">
+          <div class="fide-detail-head">
+            <h4>
+              {{
+                selectedFideReq.goalType === 'photo'
+                  ? '📸 Заявка на фото профілю FIDE'
+                  : '🪪 Заявка на первинну реєстрацію FIDE ID'
+              }}
+            </h4>
+            <button type="button" class="btn-close-detail" @click="selectedFideReq = null">✕</button>
+          </div>
+
+          <div class="fide-fields-table">
+            <div class="f-row">
+              <span>Гравець на сайті:</span>
+              <strong>{{ selectedFideReq.applicantUsername }}</strong>
+            </div>
+            <div class="f-row">
+              <span>ПІБ латиницею:</span>
+              <strong>
+                {{ selectedFideReq.fullNameLat }}
+                <button type="button" class="copy-btn" @click="copyText(selectedFideReq.fullNameLat)">📋</button>
+              </strong>
+            </div>
+            <div v-if="selectedFideReq.fullNameUa" class="f-row">
+              <span>ПІБ українською:</span>
+              <strong>
+                {{ selectedFideReq.fullNameUa }}
+                <button type="button" class="copy-btn" @click="copyText(selectedFideReq.fullNameUa)">📋</button>
+              </strong>
+            </div>
+            <div class="f-row">
+              <span>Дата народження:</span>
+              <strong>{{ selectedFideReq.birthDate }}</strong>
+            </div>
+            <div v-if="selectedFideReq.fideId" class="f-row">
+              <span>Поточний FIDE ID:</span>
+              <strong>
+                {{ selectedFideReq.fideId }}
+                <button type="button" class="copy-btn" @click="copyText(selectedFideReq.fideId)">📋</button>
+              </strong>
+            </div>
+            <div v-if="selectedFideReq.regionCity" class="f-row">
+              <span>Регіон / місто:</span>
+              <strong>{{ selectedFideReq.regionCity }}</strong>
+            </div>
+            <div v-if="selectedFideReq.goalType === 'register'" class="f-row">
+              <span>Стать / Федерація:</span>
+              <strong>{{ selectedFideReq.gender }} / {{ selectedFideReq.federation || 'UKR' }}</strong>
+            </div>
+            <div v-if="selectedFideReq.contactInfo" class="f-row">
+              <span>Контакти:</span>
+              <strong>
+                {{ selectedFideReq.contactInfo }}
+                <button type="button" class="copy-btn" @click="copyText(selectedFideReq.contactInfo)">📋</button>
+              </strong>
+            </div>
+          </div>
+
+          <!-- ПРИКРІПЛЕНІ ФАЙЛИ -->
+          <div class="fide-attachments-grid">
+            <div v-if="selectedFideReq.profilePhoto" class="attach-box">
+              <div class="attach-title">📸 Фотографія профілю ({{ selectedFideReq.profilePhoto.resolution }})</div>
+              <img :src="selectedFideReq.profilePhoto.dataUrl" alt="Profile Photo" class="attach-full-img" />
+              <button
+                type="button"
+                class="btn-dl-attach"
+                @click="downloadBase64File(selectedFideReq.profilePhoto.dataUrl, `${selectedFideReq.fullNameLat}_profile.jpg`)"
+              >
+                ⬇️ Завантажити оригінал фото
+              </button>
+            </div>
+
+            <div v-if="selectedFideReq.idDocumentPhoto" class="attach-box">
+              <div class="attach-title">🪪 Документ, що посвідчує особу ({{ selectedFideReq.idDocumentPhoto.resolution }})</div>
+              <img :src="selectedFideReq.idDocumentPhoto.dataUrl" alt="Document" class="attach-full-img" />
+              <button
+                type="button"
+                class="btn-dl-attach"
+                @click="downloadBase64File(selectedFideReq.idDocumentPhoto.dataUrl, `${selectedFideReq.fullNameLat}_document.jpg`)"
+              >
+                ⬇️ Завантажити документ
+              </button>
+            </div>
+          </div>
+
+          <!-- РІШЕННЯ ГОЛОВНОГО РОЗРОБНИКА -->
+          <div class="fide-decision-box">
+            <div class="decision-inputs">
+              <input
+                v-model="assignedFideIdInput"
+                type="text"
+                placeholder="Присвоєний або підтверджений FIDE ID (необов'язково)"
+              />
+              <input
+                v-model="adminNoteInput"
+                type="text"
+                placeholder="Коментар для гравця (напр. Передано у ФШУ / Потрібне світліше фото)"
+              />
+            </div>
+
+            <div class="decision-buttons">
+              <button type="button" class="btn-dec approve" @click="saveFideDecision('approved')">
+                ✅ Схвалити
+              </button>
+              <button type="button" class="btn-dec clarify" @click="saveFideDecision('clarification')">
+                💬 На уточнення
+              </button>
+              <button type="button" class="btn-dec reject" @click="saveFideDecision('rejected')">
+                ❌ Відхилити
+              </button>
+              <button
+                type="button"
+                class="btn-dec del"
+                @click="handleDeleteFideReq(selectedFideReq.id)"
+              >
+                🗑️ Видалити
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКИ 1 ТА 2: РОЛІ ТА ПОКАРАННЯ -->
+      <div v-else class="mod-body-grid">
         <!-- Ліва колонка: список користувачів -->
         <div class="mod-users-sidebar">
           <input
@@ -404,6 +684,269 @@ const handleDeleteAccount = async () => {
   </div>
 </template>
 
+<style scoped>
+/* Зберігай існуючі стилі ModerationModal і додай нижче ці класи для вкладки FIDE */
+.mod-counter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #81b64c;
+  color: #1a1917;
+  font-size: 11px;
+  font-weight: 900;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  margin-left: 6px;
+}
+
+.fide-mod-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 22px;
+  max-height: 75vh;
+  overflow-y: auto;
+}
+
+.fide-mod-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fide-mod-filters button {
+  background: #2b2926;
+  border: 1px solid #3f3c37;
+  color: #cfcdc9;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fide-mod-filters button.active {
+  background: #81b64c;
+  color: #1a1917;
+  border-color: #81b64c;
+}
+
+.fide-mod-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.fide-mod-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: #1f1d1b;
+  border: 1px solid #35322e;
+  border-radius: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+
+.fide-mod-row:hover,
+.fide-mod-row.selected {
+  border-color: #81b64c;
+}
+
+.fide-pill-type {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  background: #2f2c28;
+  padding: 2px 8px;
+  border-radius: 4px;
+  margin-right: 8px;
+}
+
+.muted-ua {
+  color: #989795;
+  font-size: 12.5px;
+}
+
+.fide-mod-meta {
+  font-size: 12px;
+  color: #989795;
+  margin-top: 3px;
+}
+
+.fide-mod-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fide-st-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.fide-st-pill.approved {
+  background: rgba(129, 182, 76, 0.2);
+  color: #a3e635;
+}
+
+.fide-st-pill.clarification {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+
+.fide-st-pill.rejected {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.btn-open-fide {
+  background: #312e2b;
+  color: #ffffff;
+  border: 1px solid #4a4640;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fide-detail-card {
+  background: #1a1917;
+  border: 1px solid #81b64c;
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fide-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.btn-close-detail {
+  background: transparent;
+  border: none;
+  color: #989795;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.fide-fields-table {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 16px;
+  font-size: 13px;
+}
+
+.f-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid #292724;
+  padding-bottom: 4px;
+}
+
+.f-row span {
+  color: #989795;
+}
+
+.copy-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  margin-left: 4px;
+}
+
+.fide-attachments-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.attach-box {
+  background: #262421;
+  border: 1px solid #383530;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.attach-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #d6d3d1;
+}
+
+.attach-full-img {
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+  background: #141312;
+  border-radius: 6px;
+}
+
+.btn-dl-attach {
+  background: #312e2b;
+  color: #a3e635;
+  border: 1px solid #4a4640;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.decision-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.decision-inputs input {
+  background: #262421;
+  border: 1px solid #3f3c37;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #ffffff;
+  font-size: 12.5px;
+}
+
+.decision-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-dec {
+  border: none;
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-dec.approve { background: #81b64c; color: #1a1917; }
+.btn-dec.clarify { background: #0284c7; color: #ffffff; }
+.btn-dec.reject { background: #dc2626; color: #ffffff; }
+.btn-dec.del { background: #312e2b; color: #fca5a5; margin-left: auto; }
+</style>
 <style scoped>
 .mod-backdrop {
   position: fixed;
