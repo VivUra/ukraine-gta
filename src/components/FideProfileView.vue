@@ -93,6 +93,10 @@ const handleSubmit = async () => {
       formError.value = 'Вкажіть дату народження та регіон / місто для ідентифікації в базі.'
       return
     }
+    if (!idDocumentPhoto.value) {
+      formError.value = 'Додайте копію або фото документа, що посвідчує особу (паспорт або свідоцтво про народження).'
+      return
+    }
     if (!profilePhoto.value) {
       formError.value = 'Завантажте цифрову фотографію профілю (JPG або PNG).'
       return
@@ -276,6 +280,34 @@ const formatDate = (ts) => {
               />
             </div>
 
+            <!-- ДОКУМЕНТ ЩО ПОСВІДЧУЄ ОСОБУ -->
+            <div class="field-group">
+              <label>
+                Копія або фото документа, що посвідчує особу (паспорт або свідоцтво про народження) <span class="req">*</span>
+              </label>
+              <label class="upload-dropzone">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  @change="handleFileUpload($event, 'document')"
+                />
+                <div v-if="!idDocumentPhoto" class="drop-placeholder">
+                  <Icon icon="mdi:card-account-details-outline" class="drop-ico" />
+                  <span>Завантажте чітке фото паспорта або свідоцтва про народження</span>
+                  <small>Дані документа бачить виключно Головний розробник</small>
+                </div>
+                <div v-else class="drop-preview-row">
+                  <img :src="idDocumentPhoto.dataUrl" alt="Document" class="thumb-img" />
+                  <div class="thumb-meta">
+                    <strong>{{ idDocumentPhoto.fileName }}</strong>
+                    <span>Роздільна здатність: {{ idDocumentPhoto.resolution }}</span>
+                    <small class="change-link">Натисніть, щоб замінити документ</small>
+                  </div>
+                </div>
+              </label>
+            </div>
+
             <div class="field-group">
               <label>Фотографія для профілю FIDE (JPG або PNG у високій якості) <span class="req">*</span></label>
               <label class="upload-dropzone">
@@ -434,6 +466,7 @@ const formatDate = (ts) => {
             <template v-if="goalType === 'photo'">
               <ul>
                 <li><strong>Цифрове фото:</strong> JPG або PNG у високій якості, без стиснення месенджерами (Telegram/Viber).</li>
+                <li><strong>Документ:</strong> фото паспорта або свідоцтва про народження для підтвердження особи власника профілю.</li>
                 <li><strong>ПІБ гравця:</strong> українською та латиницею точно так, як записано в документах і базі FIDE.</li>
                 <li><strong>FIDE ID:</strong> вкажіть чинний код, якщо він уже присвоєний.</li>
                 <li><strong>Ідентифікація:</strong> дата народження та регіон / місто для швидкого пошуку в реєстрі.</li>
