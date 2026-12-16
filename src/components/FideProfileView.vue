@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
-import { currentUser } from '../utils/storage.js'
+import { currentUser, spendKarbovantsi } from '../utils/storage.js'
 import {
   fideRequests,
   initFideRequestsListener,
@@ -9,9 +9,12 @@ import {
   submitFideRequest
 } from '../utils/fideRequestsStore.js'
 
+const emit = defineEmits(['open-donate'])
+
+const FIDE_REQUEST_COST = 50
 const goalType = ref('photo') // 'photo' | 'register'
 
-// Поля формы
+// Поля форми
 const fullNameUa = ref('')
 const fullNameLat = ref('')
 const fideId = ref('')
@@ -28,10 +31,14 @@ const idDocumentPhoto = ref(null) // { dataUrl, fileName, resolution }
 const isSubmitting = ref(false)
 const formError = ref('')
 const formSuccess = ref('')
+const notEnoughKrb = ref(false)
 
 onMounted(() => {
   initFideRequestsListener()
 })
+
+const userKarbovantsi = computed(() => Number(currentUser.value?.karbovantsi ?? 0))
+const hasEnoughKarbovantsi = computed(() => userKarbovantsi.value >= FIDE_REQUEST_COST)
 
 const openAuthModal = () => {
   window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
@@ -78,9 +85,17 @@ const resetForm = () => {
 const handleSubmit = async () => {
   formError.value = ''
   formSuccess.value = ''
+  notEnoughKrb.value = false
 
   if (!currentUser.value) {
     openAuthModal()
+    return
+  }
+
+  // Перевірка балансу Карбованців (50 К)
+  if (!hasEnoughKarbovantsi.value) {
+    notEnoughKrb.value = true
+    formError.value = `Недостатньо Карбованців! Для подання заявки потрібно ${FIDE_REQUEST_COST} К, а на вашому рахунку лише ${userKarbovantsi.value} К.`
     return
   }
 
@@ -122,6 +137,10 @@ const handleSubmit = async () => {
 
   isSubmitting.value = true
   try {
+    // 1. Списуємо 50 Карбованців з балансу
+    await spendKarbovantsi(FIDE_REQUEST_COST)
+
+    // 2. Надсилаємо заявку
     await submitFideRequest({
       goalType: goalType.value,
       applicantUsername: currentUser.value.nickname,
@@ -140,9 +159,14 @@ const handleSubmit = async () => {
 
     resetForm()
     formSuccess.value =
-      'Анкету успішно надіслано! Вона передана Головному розробнику на перевірку.'
+      `Анкету успішно надіслано! З вашого балансу списано ${FIDE_REQUEST_COST} К. Заявку передано Головному розробнику на перевірку.`
   } catch (err) {
-    formError.value = 'Помилка під час збереження заявки: ' + (err.message || 'спробуйте ще раз.')
+    if (err?.code === 'INSUFFICIENT_KARBOVANTSI') {
+      notEnoughKrb.value = true
+      formError.value = err.message
+    } else {
+      formError.value = 'Помилка під час збереження заявки: ' + (err.message || 'спробуйте ще раз.')
+    }
   } finally {
     isSubmitting.value = false
   }
@@ -178,7 +202,7 @@ const formatDate = (ts) => {
     <div class="container">
       <!-- ЗАГОЛОВОК -->
       <div class="fide-hero-header">
-        <div class="fide-badge-pill">🌐 Офіційна анкета FIDE / ФШУ</div>
+        <div class="fide-badge-pill">🌐 Офіційна анкета FIDE / ФШУ • Вартість: 50 🪙 К</div>
         <h1>Профіль та фото <span class="accent-green">FIDE</span></h1>
         <p>
           Подайте заявку на додавання офіційної фотографії до вашого профілю в базі FIDE або на первинну реєстрацію міжнародного FIDE ID.
@@ -191,12 +215,12 @@ const formatDate = (ts) => {
           type="button"
           class="goal-tab-card"
           :class="{ active: goalType === 'photo' }"
-          @click="goalType = 'photo'; formError = ''; formSuccess = ''"
+          @click="goalType = 'photo'; formError = ''; formSuccess = ''; notEnoughKrb = false"
         >
           <div class="goal-icon">📸</div>
           <div class="goal-text">
             <strong>Фото для профілю FIDE</strong>
-            <span>Додати або оновити фотографію у вже існуючому профілі</span>
+            <span>Додати або оновити фотографію у вже існуючому профілі • 50 К</span>
           </div>
         </button>
 
@@ -204,12 +228,12 @@ const formatDate = (ts) => {
           type="button"
           class="goal-tab-card"
           :class="{ active: goalType === 'register' }"
-          @click="goalType = 'register'; formError = ''; formSuccess = ''"
+          @click="goalType = 'register'; formError = ''; formSuccess = ''; notEnoughKrb = false"
         >
           <div class="goal-icon">🪪</div>
           <div class="goal-text">
             <strong>Первинна реєстрація FIDE ID</strong>
-            <span>Отримання нового міжнародного ідентифікатора FIDE</span>
+            <span>Отримання нового міжнародного ідентифікатора FIDE • 50 К</span>
           </div>
         </button>
       </div>
@@ -222,6 +246,22 @@ const formatDate = (ts) => {
             <span>🔒 Щоб подати анкету та відстежувати її статус, увійдіть в акаунт Chess.ua.</span>
             <button type="button" class="btn-mini-login" @click="openAuthModal">
               Увійти
+            </button>
+          </div>
+
+          <!-- БАНЕР ВАРТОСТІ ТА БАЛАНСУ КАРБОВАНЦІВ -->
+          <div v-else class="krb-cost-banner" :class="{ insufficient: !hasEnoughKarbovantsi }">
+            <div class="krb-cost-info">
+              <span>🪙 Вартість подання заявки: <strong>{{ FIDE_REQUEST_COST }} К</strong></span>
+              <small>Ваш поточний баланс: <strong>{{ userKarbovantsi }} К</strong></small>
+            </div>
+            <button
+              v-if="!hasEnoughKarbovantsi"
+              type="button"
+              class="btn-go-donate"
+              @click="$emit('open-donate')"
+            >
+              💚 Поповнити (Донат)
             </button>
           </div>
 
@@ -450,12 +490,37 @@ const formatDate = (ts) => {
             </div>
           </template>
 
-          <div v-if="formError" class="alert-error">⚠️ {{ formError }}</div>
+          <div v-if="formError" class="alert-error">
+            <div>⚠️ {{ formError }}</div>
+            <button
+              v-if="notEnoughKrb || (currentUser && !hasEnoughKarbovantsi)"
+              type="button"
+              class="btn-go-donate-inline"
+              @click="$emit('open-donate')"
+            >
+              💚 Перейти на сторінку донату та поповнити Карбованці
+            </button>
+          </div>
           <div v-if="formSuccess" class="alert-success">✅ {{ formSuccess }}</div>
 
-          <button type="submit" class="btn-submit-fide" :disabled="isSubmitting">
+          <button
+            v-if="currentUser && !hasEnoughKarbovantsi"
+            type="button"
+            class="btn-submit-donate"
+            @click="$emit('open-donate')"
+          >
+            <span>💚 Недостатньо Карбованців ({{ userKarbovantsi }} / 50 К) — Задонатити</span>
+          </button>
+
+          <button v-else type="submit" class="btn-submit-fide" :disabled="isSubmitting">
             <Icon icon="mdi:send-check" />
-            <span>{{ isSubmitting ? 'Надсилаємо анкету...' : 'Надіслати заявку' }}</span>
+            <span>
+              {{
+                isSubmitting
+                  ? 'Списуємо 50 К та надсилаємо...'
+                  : `Надіслати заявку (${FIDE_REQUEST_COST} К)`
+              }}
+            </span>
           </button>
         </form>
 
@@ -465,6 +530,7 @@ const formatDate = (ts) => {
             <h4>📋 Вимоги до оформлення</h4>
             <template v-if="goalType === 'photo'">
               <ul>
+                <li><strong>Вартість подання:</strong> 50 Карбованців (списуються автоматично при відправці анкети).</li>
                 <li><strong>Цифрове фото:</strong> JPG або PNG у високій якості, без стиснення месенджерами (Telegram/Viber).</li>
                 <li><strong>Документ:</strong> фото паспорта або свідоцтва про народження для підтвердження особи власника профілю.</li>
                 <li><strong>ПІБ гравця:</strong> українською та латиницею точно так, як записано в документах і базі FIDE.</li>
@@ -474,6 +540,7 @@ const formatDate = (ts) => {
             </template>
             <template v-else>
               <ul>
+                <li><strong>Вартість подання:</strong> 50 Карбованців (списуються автоматично при відправці анкети).</li>
                 <li><strong>Документ:</strong> фото або скан паспорта чи свідоцтва про народження, що підтверджує особу та вік.</li>
                 <li><strong>ПІБ латиницею:</strong> за закордонним паспортом або чинними правилами транслітерації.</li>
                 <li><strong>Обов’язкові дані:</strong> дата народження, стать, федерація (<strong>UKR</strong>) та контакти.</li>
@@ -526,7 +593,6 @@ const formatDate = (ts) => {
     </div>
   </div>
 </template>
-
 <style scoped>
 .fide-page-wrap {
   padding: 36px 0 64px;
@@ -964,5 +1030,76 @@ const formatDate = (ts) => {
   .form-row-3 {
     grid-template-columns: 1fr;
   }
+}
+
+.krb-cost-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(250, 204, 21, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.krb-cost-banner.insufficient {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.krb-cost-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13.5px;
+  color: #fef08a;
+}
+
+.krb-cost-banner.insufficient .krb-cost-info {
+  color: #fecaca;
+}
+
+.krb-cost-info small {
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.btn-go-donate,
+.btn-go-donate-inline {
+  background: #81b64c;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-go-donate-inline {
+  margin-top: 8px;
+  display: inline-block;
+}
+
+.btn-submit-donate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 13px 20px;
+  font-size: 14.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #92400e;
+}
+
+.btn-submit-donate:hover {
+  filter: brightness(1.07);
 }
 </style>

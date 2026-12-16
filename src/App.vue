@@ -292,7 +292,7 @@ onUnmounted(() => {
 
       <!-- Профіль та фото FIDE (/fide) -->
       <main v-else-if="currentPage === 'fide'" class="app-main">
-        <FideProfileView />
+        <FideProfileView @open-donate="navigateTo('donate')" />
       </main>
 
       <!-- Підтримати проєкт / Monobank Банка (/donate) -->

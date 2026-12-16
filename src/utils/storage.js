@@ -11,7 +11,8 @@ import {
   onSnapshot,
   arrayUnion,
   arrayRemove,
-  increment
+  increment,
+  runTransaction
 } from 'firebase/firestore'
 import { normalizeUserRoles } from '../rolesConfig.js'
 
@@ -195,6 +196,43 @@ export const updateUserKarbovantsi = async (targetUserId, delta) => {
   await updateDoc(doc(db, USERS_COLLECTION, targetUserId), {
     karbovantsi: increment(Number(delta))
   })
+}
+
+export const spendKarbovantsi = async (amount) => {
+  if (!currentUser.value?.id) {
+    throw new Error('Потрібно увійти в акаунт.')
+  }
+
+  const cost = Math.floor(Number(amount))
+  if (!Number.isFinite(cost) || cost <= 0) {
+    throw new Error('Некоректна сума списання.')
+  }
+
+  const userRef = doc(db, USERS_COLLECTION, currentUser.value.id)
+
+  const newBalance = await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(userRef)
+    if (!snap.exists()) {
+      throw new Error('Профіль користувача не знайдено.')
+    }
+
+    const currentBal = Number(snap.data().karbovantsi ?? 0)
+    if (currentBal < cost) {
+      const err = new Error(`Недостатньо Карбованців. Потрібно ${cost} К, у вас ${currentBal} К.`)
+      err.code = 'INSUFFICIENT_KARBOVANTSI'
+      throw err
+    }
+
+    const updatedBal = currentBal - cost
+    transaction.update(userRef, { karbovantsi: updatedBal })
+    return updatedBal
+  })
+
+  if (currentUser.value) {
+    saveSession({ ...currentUser.value, karbovantsi: newBalance })
+  }
+
+  return newBalance
 }
 
 export const changeUserPassword = async (oldPassword, newPassword) => {
