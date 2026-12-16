@@ -1,19 +1,17 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
-import { currentUser } from '../utils/authStore'
+import { currentUser } from '../utils/storage.js'
 import {
   fideRequests,
   initFideRequestsListener,
   processHighResImageFile,
   submitFideRequest
-} from '../utils/fideRequestsStore'
-
-const emit = defineEmits(['open-auth'])
+} from '../utils/fideRequestsStore.js'
 
 const goalType = ref('photo') // 'photo' | 'register'
 
-// Поля форми
+// Поля формы
 const fullNameUa = ref('')
 const fullNameLat = ref('')
 const fideId = ref('')
@@ -35,10 +33,15 @@ onMounted(() => {
   initFideRequestsListener()
 })
 
+const openAuthModal = () => {
+  window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
+}
+
 const myRequests = computed(() => {
-  if (!currentUser.value) return []
+  const myNick = currentUser.value?.nickname?.toLowerCase()
+  if (!myNick) return []
   return fideRequests.value.filter(
-    (r) => r.applicantUsername === currentUser.value.username
+    (r) => r.applicantUsername?.toLowerCase() === myNick
   )
 })
 
@@ -77,7 +80,7 @@ const handleSubmit = async () => {
   formSuccess.value = ''
 
   if (!currentUser.value) {
-    emit('open-auth')
+    openAuthModal()
     return
   }
 
@@ -117,8 +120,8 @@ const handleSubmit = async () => {
   try {
     await submitFideRequest({
       goalType: goalType.value,
-      applicantUsername: currentUser.value.username,
-      applicantRating: currentUser.value.rating || 1200,
+      applicantUsername: currentUser.value.nickname,
+      applicantRating: currentUser.value.elo || 1200,
       fullNameUa: fullNameUa.value.trim(),
       fullNameLat: fullNameLat.value.trim(),
       fideId: fideId.value.trim(),
@@ -213,7 +216,7 @@ const formatDate = (ts) => {
         <form class="fide-form-card" @submit.prevent="handleSubmit">
           <div v-if="!currentUser" class="auth-warning-box">
             <span>🔒 Щоб подати анкету та відстежувати її статус, увійдіть в акаунт Chess.ua.</span>
-            <button type="button" class="btn-mini-login" @click="emit('open-auth')">
+            <button type="button" class="btn-mini-login" @click="openAuthModal">
               Увійти
             </button>
           </div>
