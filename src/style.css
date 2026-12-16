@@ -114,9 +114,16 @@ body {
 .role-1::after,
 .role-kms::after,
 .role-ms::after,
+.role-mkms::after,
 .role-mm::after,
 .role-gm::after,
+.role-game-helper::after,
+.role-jr-mod::after,
+.role-mod::after,
+.role-sr-mod::after,
+.role-jr-admin::after,
 .role-admin::after,
+.role-sr-admin::after,
 .role-deputy-ga::after,
 .role-ga::after,
 .role-dev::after {
@@ -145,7 +152,7 @@ body {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
-/* 2. 1ю розряд — холодна сталь */
+/* 2. Юнацький розряд — холодна сталь */
 .role-1y {
   background: linear-gradient(120deg, #334155 0%, #475569 50%, #334155 100%);
   background-size: 200% 100%;
@@ -225,7 +232,22 @@ body {
   animation: ugtaBannerShine 3s infinite;
 }
 
-/* 8. ММ (Міжнародний майстер) — рубіново-пурпуровий */
+/* 8. МКМС (Міжнародний КМС) — глибокий індиго-пурпуровий із золотою облямівкою */
+.role-mkms {
+  background: linear-gradient(120deg, #312e81 0%, #6366f1 48%, #7c3aed 65%, #3730a3 100%);
+  background-size: 220% 100%;
+  color: #fef9c3;
+  border: 1px solid #facc15;
+  box-shadow: 0 0 14px rgba(99, 102, 241, 0.6), inset 0 0 8px rgba(250, 204, 21, 0.25);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  animation: rolePanSlow 3.6s ease infinite;
+}
+.role-mkms::after {
+  background: linear-gradient(90deg, transparent, rgba(254, 240, 138, 0.55), transparent);
+  animation: ugtaBannerShine 2.85s infinite;
+}
+
+/* 9. ММ (Міжнародний майстер) — рубіново-пурпуровий */
 .role-mm {
   background: linear-gradient(120deg, #9d174d 0%, #ec4899 50%, #be185d 100%);
   background-size: 200% 100%;
@@ -239,7 +261,7 @@ body {
   animation: ugtaBannerShine 2.7s infinite;
 }
 
-/* 9. ГМ (Гросмейстер) — королівський вогняно-золотий */
+/* 10. ГМ (Гросмейстр) — королівський вогняно-золотий */
 .role-gm {
   background: linear-gradient(115deg, #991b1b 0%, #ea580c 35%, #f59e0b 65%, #b91c1c 100%);
   background-size: 240% 100%;
@@ -255,7 +277,86 @@ body {
   animation: ugtaBannerShine 2.3s infinite;
 }
 
-/* 10. Адміністратор — насичений синій (як у UGTA) */
+/* ===================================================================== */
+/* ОСНОВНІ РОЛІ: ГРАДІЄНТ ВІД СВІТЛО-СВІТЛО ГОЛУБОГО ДО ТЕМНО-СИНЬОГО   */
+/* ===================================================================== */
+
+/* Сходинка 1: Ігровий помічник — світло-світло крижаний голубий */
+.role-game-helper {
+  background: linear-gradient(115deg, #bae6fd 0%, #e0f2fe 50%, #7dd3fc 100%);
+  background-size: 220% 100%;
+  color: #0c4a6e;
+  border: 1px solid #ffffff;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 10px rgba(186, 230, 253, 0.45), inset 0 0 6px rgba(255, 255, 255, 0.6);
+  animation: rolePanSlow 4.2s ease infinite;
+}
+.role-game-helper::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  animation: ugtaBannerShine 3.6s infinite;
+}
+
+/* Сходинка 2: Молодший модератор — світлий небесно-голубий */
+.role-jr-mod {
+  background: linear-gradient(115deg, #38bdf8 0%, #7dd3fc 50%, #0ea5e9 100%);
+  background-size: 220% 100%;
+  color: #082f49;
+  border: 1px solid #bae6fd;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 11px rgba(56, 189, 248, 0.5), inset 0 0 6px rgba(255, 255, 255, 0.4);
+  animation: rolePanSlow 4s ease infinite;
+}
+.role-jr-mod::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: ugtaBannerShine 3.4s infinite;
+}
+
+/* Сходинка 3: Модератор — яскравий лазурово-блакитний */
+.role-mod {
+  background: linear-gradient(115deg, #0284c7 0%, #38bdf8 50%, #0369a1 100%);
+  background-size: 220% 100%;
+  color: #ffffff;
+  border: 1px solid #7dd3fc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 0 12px rgba(14, 165, 233, 0.55), inset 0 0 6px rgba(186, 230, 253, 0.3);
+  animation: rolePanSlow 3.9s ease infinite;
+}
+.role-mod::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: ugtaBannerShine 3.2s infinite;
+}
+
+/* Сходинка 4: Старший модератор — глибокий океанічний синьо-блакитний */
+.role-sr-mod {
+  background: linear-gradient(115deg, #0369a1 0%, #0284c7 48%, #2563eb 65%, #075985 100%);
+  background-size: 220% 100%;
+  color: #ffffff;
+  border: 1px solid #38bdf8;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 13px rgba(2, 132, 199, 0.6), inset 0 0 7px rgba(125, 211, 252, 0.28);
+  animation: rolePanSlow 3.8s ease infinite;
+}
+.role-sr-mod::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.52), transparent);
+  animation: ugtaBannerShine 3s infinite;
+}
+
+/* Сходинка 5: Молодший адміністратор — насичений кобальтово-синій */
+.role-jr-admin {
+  background: linear-gradient(115deg, #1d4ed8 0%, #3b82f6 50%, #2563eb 100%);
+  background-size: 220% 100%;
+  color: #ffffff;
+  border: 1px solid #93c5fd;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.6), inset 0 0 7px rgba(191, 219, 254, 0.28);
+  animation: rolePanSlow 3.7s ease infinite;
+}
+.role-jr-admin::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  animation: ugtaBannerShine 2.9s infinite;
+}
+
+/* Сходинка 6: Адміністратор — насичений синій (як у UGTA) */
 .role-admin {
   background: linear-gradient(115deg, #1e3a8a 0%, #2563eb 48%, #3b82f6 60%, #1d4ed8 100%);
   background-size: 220% 100%;
@@ -271,7 +372,23 @@ body {
   animation: ugtaBannerShine 2.8s infinite;
 }
 
-/* 11. Заступник головного адміністратора (ЗГА) — світло-зелений */
+/* Сходинка 7: Старший адміністратор — глибокий темно-синій сапфір */
+.role-sr-admin {
+  background: linear-gradient(115deg, #0f172a 0%, #1e3a8a 45%, #1d4ed8 60%, #172554 100%);
+  background-size: 240% 100%;
+  color: #ffffff;
+  border: 1px solid #3b82f6;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  animation:
+    rolePanFast 3.3s ease infinite,
+    srAdminDarkBlueGlow 2.2s ease-in-out infinite alternate;
+}
+.role-sr-admin::after {
+  background: linear-gradient(90deg, transparent, rgba(147, 197, 253, 0.65), transparent);
+  animation: ugtaBannerShine 2.5s infinite;
+}
+
+/* 11. Заступник головного адміністратора (ЗГА) — світло-зелений (БЕЗ ЗМІН) */
 .role-deputy-ga,
 .role-zga {
   background: linear-gradient(115deg, #4d7c0f 0%, #84cc16 50%, #65a30d 100%);
@@ -289,7 +406,7 @@ body {
   animation: ugtaBannerShine 2.6s infinite;
 }
 
-/* 12. Головний адміністратор (ГА) — насичений зелений (як у UGTA) */
+/* 12. Головний адміністратор (ГА) — насичений зелений (БЕЗ ЗМІН) */
 .role-ga {
   background: linear-gradient(115deg, #14532d 0%, #16a34a 45%, #22c55e 60%, #15803d 100%);
   background-size: 240% 100%;
@@ -387,6 +504,15 @@ body {
   }
   to {
     box-shadow: 0 0 18px rgba(59, 130, 246, 0.85), inset 0 0 10px rgba(255, 255, 255, 0.35);
+  }
+}
+
+@keyframes srAdminDarkBlueGlow {
+  from {
+    box-shadow: 0 0 12px rgba(29, 78, 216, 0.65), inset 0 0 8px rgba(59, 130, 246, 0.35);
+  }
+  to {
+    box-shadow: 0 0 22px rgba(37, 99, 235, 0.95), inset 0 0 12px rgba(147, 197, 253, 0.5);
   }
 }
 
@@ -619,7 +745,6 @@ body {
     donaterMoneyPulse 2.2s ease-in-out infinite;
 }
 
-/* Золотий блік, що пробігає по бейджу */
 .badge-donater::before,
 .ugta-badge-donater::before {
   content: '';
@@ -634,7 +759,6 @@ body {
   pointer-events: none;
 }
 
-/* Анімована купюра долара 💵 */
 .badge-donater::after,
 .ugta-badge-donater::after {
   content: '💵';
@@ -689,7 +813,6 @@ body {
   animation: ytBloggerGlow 1.9s infinite;
 }
 
-/* Кнопка Play ▶ як на YouTube */
 .badge-blogger::before,
 .ugta-badge-blogger::before {
   content: '▶';
@@ -706,7 +829,6 @@ body {
   animation: ytPlayPulse 1.3s ease-in-out infinite;
 }
 
-/* Біла лінія завантаження відео знизу бейджа */
 .badge-blogger::after,
 .ugta-badge-blogger::after {
   content: '';
@@ -741,4 +863,62 @@ body {
   0% { transform: scaleX(0); opacity: 0.95; }
   85% { transform: scaleX(1); opacity: 0.95; }
   100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* ==================== РЕДАКТОР НОВИН: БУРШТИНОВО-ПОМАРАНЧЕВИЙ ПРЕС-СТИЛЬ ==================== */
+.badge-news-editor,
+.ugta-badge-news-editor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 6px;
+  font-weight: 900;
+  color: #fffbeb !important;
+  background: linear-gradient(135deg, #9a3412 0%, #ea580c 52%, #f59e0b 100%) !important;
+  background-size: 200% 200% !important;
+  border: 1.5px solid #fdba74 !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  animation:
+    newsEditorGradient 3.4s ease infinite,
+    newsEditorPulse 2.3s ease-in-out infinite alternate;
+}
+
+.badge-news-editor::before,
+.ugta-badge-news-editor::before {
+  content: '📰';
+  font-size: 11px;
+  display: inline-block;
+}
+
+.badge-news-editor::after,
+.ugta-badge-news-editor::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -65%;
+  width: 45%;
+  height: 200%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: rotate(25deg);
+  animation: donaterShine 3.1s infinite;
+  pointer-events: none;
+}
+
+@keyframes newsEditorGradient {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes newsEditorPulse {
+  from {
+    box-shadow: 0 0 8px rgba(234, 88, 12, 0.5), 0 0 14px rgba(245, 158, 11, 0.3);
+  }
+  to {
+    box-shadow: 0 0 15px rgba(249, 115, 22, 0.85), 0 0 22px rgba(251, 191, 36, 0.6);
+  }
 }

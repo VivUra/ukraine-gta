@@ -3,7 +3,8 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { doc, updateDoc, increment } from 'firebase/firestore'
 import { db } from '../firebase.js'
 import {
-  ROLES_HIERARCHY,
+  CHESS_RANKS,
+  STAFF_ROLES,
   EXTRA_BADGES,
   getUserRolesList,
   normalizeUserRoles,
@@ -77,11 +78,11 @@ onMounted(() => {
 const hasAccess = computed(() => canAccessModeration(currentUser.value))
 const myLevel = computed(() => getRoleLevel(currentUser.value))
 
-// Перевірка виключно на роль «Головний розробник» (lead_dev, level 14)
+// Перевірка виключно на роль «Головний розробник» (lead_dev, level 20)
 const isLeadDeveloper = computed(() => {
   if (!currentUser.value) return false
   const roles = normalizeUserRoles(currentUser.value)
-  return roles.includes('lead_dev') || myLevel.value >= 14
+  return roles.includes('lead_dev') || myLevel.value >= 20
 })
 
 const pendingFideCount = computed(
@@ -605,12 +606,33 @@ const copyText = (text) => {
               </div>
             </div>
 
-            <!-- Вкладка 1: Видача ролей -->
+            <!-- Вкладка 1: Видача ролей (3 категорії) -->
             <div v-if="activeModTab === 'roles'" class="mod-section-box">
-              <h4>1. Основні ролі та розряди (можна обрати декілька)</h4>
+              <h4>1. Шахові звання</h4>
               <div class="roles-checkbox-grid">
                 <label
-                  v-for="role in ROLES_HIERARCHY"
+                  v-for="rank in CHESS_RANKS"
+                  :key="rank.id"
+                  class="role-check-chip"
+                  :class="{
+                    checked: selectedRoles.includes(rank.id),
+                    disabled: rank.level > myLevel
+                  }"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="selectedRoles.includes(rank.id)"
+                    :disabled="rank.level > myLevel"
+                    @change="toggleRole(rank.id)"
+                  />
+                  <span>{{ rank.order }}. {{ rank.label }}</span>
+                </label>
+              </div>
+
+              <h4 class="mt-12">2. Основні ролі</h4>
+              <div class="roles-checkbox-grid">
+                <label
+                  v-for="role in STAFF_ROLES"
                   :key="role.id"
                   class="role-check-chip"
                   :class="{
@@ -624,11 +646,11 @@ const copyText = (text) => {
                     :disabled="role.level > myLevel"
                     @change="toggleRole(role.id)"
                   />
-                  <span>{{ role.level }}. {{ role.label }}</span>
+                  <span>{{ role.order }}. {{ role.label }}</span>
                 </label>
               </div>
 
-              <h4 class="mt-12">2. Додаткові ролі</h4>
+              <h4 class="mt-12">3. Додаткові ролі</h4>
               <div class="roles-checkbox-grid">
                 <label
                   v-for="badge in EXTRA_BADGES"
@@ -641,7 +663,7 @@ const copyText = (text) => {
                     :checked="selectedBadges.includes(badge.id)"
                     @change="toggleBadge(badge.id)"
                   />
-                  <span>★ {{ badge.label }}</span>
+                  <span>{{ badge.order }}. {{ badge.label }}</span>
                 </label>
               </div>
 
@@ -789,7 +811,6 @@ const copyText = (text) => {
     </div>
   </div>
 </template>
-
 <style scoped>
 /* Зберігай існуючі стилі ModerationModal і додай нижче ці класи для вкладки FIDE */
 .mod-counter-badge {

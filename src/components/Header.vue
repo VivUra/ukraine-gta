@@ -1,7 +1,12 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { currentUser, logoutUser } from '../utils/storage.js'
-import { ROLES_HIERARCHY, getRoleLevel, canAccessModeration } from '../rolesConfig.js'
+import {
+  ROLES_HIERARCHY,
+  normalizeUserRoles,
+  getRoleLevel,
+  canAccessModeration
+} from '../rolesConfig.js'
 import {
   forumTopics,
   forumReplies,
@@ -58,17 +63,15 @@ const canModerate = computed(() => canAccessModeration(currentUser.value))
 const isAdminOrHigher = computed(() => {
   if (!currentUser.value) return false
   const adminRole = ROLES_HIERARCHY.find((r) => r.id === 'admin')
-  const adminLvl = adminRole ? adminRole.level : 10
+  const adminLvl = adminRole ? adminRole.level : 16
   return getRoleLevel(currentUser.value) >= adminLvl
 })
 
 const isLeadDeveloper = computed(() => {
   if (!currentUser.value) return false
-  const role = currentUser.value.role
-  if (role === 'lead-dev' || role === 'lead_dev' || role === 'Головний розробник') return true
-  const leadDevRole = ROLES_HIERARCHY.find(
-    (r) => r.id === 'lead_dev' || r.id === 'lead-dev' || r.label === 'Головний розробник'
-  )
+  const roles = normalizeUserRoles(currentUser.value)
+  if (roles.includes('lead_dev')) return true
+  const leadDevRole = ROLES_HIERARCHY.find((r) => r.id === 'lead_dev')
   return leadDevRole ? getRoleLevel(currentUser.value) >= leadDevRole.level : false
 })
 
