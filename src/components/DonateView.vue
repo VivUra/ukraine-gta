@@ -9,6 +9,11 @@ const amount = ref(100)
 const donorMessage = ref('')
 const copiedLink = ref(false)
 
+const calculatedKarb = computed(() => {
+  const val = Math.floor(Number(amount.value) || 0)
+  return val > 0 ? val : 0
+})
+
 const finalComment = computed(() => {
   const nick = currentUser.value?.nickname
     ? `[Chess.ua: ${currentUser.value.nickname}]`
@@ -18,7 +23,7 @@ const finalComment = computed(() => {
 })
 
 const monobankRedirectUrl = computed(() => {
-  const cleanAmount = Math.max(1, Number(amount.value) || 0)
+  const cleanAmount = Math.max(1, Math.floor(Number(amount.value) || 0))
   const params = new URLSearchParams()
   if (cleanAmount > 0) {
     params.set('a', String(cleanAmount))
@@ -28,6 +33,10 @@ const monobankRedirectUrl = computed(() => {
   }
   return `${MONOBANK_JAR_URL}?${params.toString()}`
 })
+
+const openAuthModal = () => {
+  window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
+}
 
 const openMonobankJar = () => {
   window.open(monobankRedirectUrl.value, '_blank', 'noopener,noreferrer')
@@ -46,16 +55,23 @@ const copyJarLink = () => {
   <div class="donate-page-wrap">
     <div class="container">
       <div class="donate-hero">
-        <div class="mono-badge">🐾 Monobank Банка • Без комісії</div>
+        <div class="mono-badge">🐾 Monobank Банка • Курс: 1 ₴ = 1 Карбованець</div>
         <h1>Підтримати розвиток <span class="accent-green">Chess.ua</span></h1>
         <p>
-          Усі донати йдуть на оплату серверів, розвиток турнірної системи, нові функції та призові фонди для української шахової спільноти.
+          За кожну гривню підтримки на ваш акаунт автоматично нараховується <strong>1 Карбованець</strong> (50 ₴ = 50 К, 100 ₴ = 100 К).
         </p>
       </div>
 
       <div class="donate-grid">
         <!-- ЛІВА КАРТКА: КОНСТРУКТОР ДОНАТУ -->
         <div class="donate-card">
+          <div v-if="!currentUser" class="auth-warning-box">
+            <span>⚠️ Ви не увійшли в акаунт. Увійдіть, щоб Карбованці автоматично зарахувалися на ваш баланс!</span>
+            <button type="button" class="btn-mini-login" @click="openAuthModal">
+              Увійти
+            </button>
+          </div>
+
           <h3>Оберіть суму підтримки (₴)</h3>
 
           <div class="presets-row">
@@ -67,7 +83,8 @@ const copyJarLink = () => {
               :class="{ active: Number(amount) === sum }"
               @click="amount = sum"
             >
-              {{ sum }} ₴
+              <span>{{ sum }} ₴</span>
+              <small>+{{ sum }} К</small>
             </button>
           </div>
 
@@ -82,12 +99,17 @@ const copyJarLink = () => {
             />
           </div>
 
+          <div class="reward-banner">
+            <span>Ви отримаєте на акаунт:</span>
+            <strong class="reward-krb-val">+{{ calculatedKarb.toLocaleString('uk-UA') }} Карбованців</strong>
+          </div>
+
           <div class="field-group">
-            <label>Повідомлення до донату (відобразиться у виписці Банки)</label>
+            <label>Повідомлення до донату (не видаляйте тег нікнейму для автозарахування)</label>
             <input
               v-model="donorMessage"
               type="text"
-              maxlength="120"
+              maxlength="100"
               placeholder="Напр.: Дякую за круту платформу!"
             />
             <small class="preview-comment">
@@ -96,7 +118,7 @@ const copyJarLink = () => {
           </div>
 
           <button type="button" class="btn-mono-pay" @click="openMonobankJar">
-            <span>🐾 Поповнити Банку на {{ amount || 0 }} ₴</span>
+            <span>🐾 Поповнити Банку на {{ calculatedKarb }} ₴ (+{{ calculatedKarb }} К)</span>
           </button>
 
           <div class="direct-link-bar">
@@ -109,11 +131,11 @@ const copyJarLink = () => {
 
         <!-- ПРАВА КАРТКА: КУДИ ЙДУТЬ КОШТИ -->
         <aside class="donate-side-box">
-          <h4>🎯 На що підуть кошти</h4>
+          <h4>🪙 Як працює зарахування</h4>
           <ul>
-            <li><strong>Хостинг та бази даних:</strong> стабільна робота онлайн-партій без затримок.</li>
-            <li><strong>Призові турніри:</strong> організація регулярних відкритих турнірів на Chess.ua.</li>
-            <li><strong>Нові режими:</strong> розширення бази задач, аналізу партій та рейтингових ліг.</li>
+            <li><strong>Миттєво:</strong> після оплати Monobank сповіщає наш сервер, і Карбованці одразу з’являються на балансі вгорі.</li>
+            <li><strong>Курс 1 до 1:</strong> 50 грн → 50 К, 100 грн → 100 К, 500 грн → 500 К.</li>
+            <li><strong>Не змінюйте тег:</strong> при оплаті залиште у коментарі <code>[Chess.ua: ваш_нік]</code>, щоб система впізнала ваш акаунт.</li>
           </ul>
 
           <div class="mono-methods-note">
@@ -139,9 +161,9 @@ const copyJarLink = () => {
 
 .mono-badge {
   display: inline-block;
-  background: rgba(129, 182, 76, 0.14);
-  border: 1px solid rgba(129, 182, 76, 0.45);
-  color: #a3e635;
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
   font-size: 12px;
   font-weight: 800;
   padding: 5px 14px;
@@ -184,6 +206,31 @@ const copyJarLink = () => {
   gap: 16px;
 }
 
+.auth-warning-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid #f59e0b;
+  color: #fde68a;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.btn-mini-login {
+  background: #81b64c;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .donate-card h3 {
   font-size: 18px;
   font-weight: 900;
@@ -196,6 +243,10 @@ const copyJarLink = () => {
 }
 
 .preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   background: #1a1917;
   border: 1px solid #3d3a36;
   color: #ffffff;
@@ -207,6 +258,11 @@ const copyJarLink = () => {
   transition: all 0.15s ease;
 }
 
+.preset-btn small {
+  font-size: 11px;
+  color: #fde047;
+}
+
 .preset-btn:hover {
   border-color: #81b64c;
 }
@@ -215,6 +271,10 @@ const copyJarLink = () => {
   background: #81b64c;
   color: #1a1917;
   border-color: #81b64c;
+}
+
+.preset-btn.active small {
+  color: #1a1917;
 }
 
 .field-group {
@@ -241,6 +301,23 @@ const copyJarLink = () => {
 
 .field-group input:focus {
   border-color: #81b64c;
+}
+
+.reward-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: 8px;
+  padding: 11px 14px;
+  font-size: 13.5px;
+}
+
+.reward-krb-val {
+  color: #fde047;
+  font-size: 15px;
+  font-weight: 900;
 }
 
 .preview-comment {

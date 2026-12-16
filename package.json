@@ -11,6 +11,7 @@
   "dependencies": {
     "chess.js": "^1.4.0",
     "firebase": "^13.2.0",
+    "firebase-admin": "^14.7.0",
     "reka-ui": "^2.9.8",
     "swiper": "^14.0.1",
     "vue": "^3.5.34"
