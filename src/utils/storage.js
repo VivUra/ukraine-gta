@@ -10,7 +10,8 @@ import {
   updateDoc,
   onSnapshot,
   arrayUnion,
-  arrayRemove
+  arrayRemove,
+  increment
 } from 'firebase/firestore'
 import { normalizeUserRoles } from '../rolesConfig.js'
 
@@ -37,6 +38,7 @@ export const initCurrentUserSync = () => {
         id: snap.id,
         nickname: data.nickname,
         elo: data.elo ?? 1200,
+        karbovantsi: data.karbovantsi ?? 0,
         wins: data.wins ?? 0,
         losses: data.losses ?? 0,
         draws: data.draws ?? 0,
@@ -80,6 +82,7 @@ export const registerUser = async (nickname, password) => {
     nicknameLower: cleanNick.toLowerCase(),
     password: password,
     elo: 1200,
+    karbovantsi: 0,
     wins: 0,
     losses: 0,
     draws: 0,
@@ -127,6 +130,7 @@ export const loginUser = async (nickname, password) => {
     id: userDoc.id,
     nickname: userData.nickname,
     elo: userData.elo ?? 1200,
+    karbovantsi: userData.karbovantsi ?? 0,
     wins: userData.wins ?? 0,
     losses: userData.losses ?? 0,
     draws: userData.draws ?? 0,
@@ -184,6 +188,13 @@ export const updateUserElo = async (delta) => {
   const currentElo = currentUser.value.elo ?? 1200
   const nextElo = Math.max(100, currentElo + delta)
   await updateUserStats({ elo: nextElo })
+}
+
+export const updateUserKarbovantsi = async (targetUserId, delta) => {
+  if (!targetUserId || !Number.isFinite(Number(delta))) return
+  await updateDoc(doc(db, USERS_COLLECTION, targetUserId), {
+    karbovantsi: increment(Number(delta))
+  })
 }
 
 export const changeUserPassword = async (oldPassword, newPassword) => {

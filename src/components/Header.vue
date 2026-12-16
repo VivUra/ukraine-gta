@@ -11,6 +11,7 @@ import {
 import AuthModal from './AuthModal.vue'
 import InboxAndAlerts from './InboxAndAlerts.vue'
 import ModerationModal from './ModerationModal.vue'
+import KarbovanetsBadge from './KarbovanetsBadge.vue'
 
 defineProps({
   activePage: {
@@ -290,8 +291,11 @@ onUnmounted(() => {
     <a href="/" class="mobile-logo" @click.prevent="handleItemClick(() => emit('open-home'))">
       <span class="pawn-badge">♞</span> Chess<span class="green">.ua</span>
     </a>
-    <div class="mobile-top-actions">
-      <InboxAndAlerts v-if="currentUser" />
+    <div class="mobile-top-actions" style="display: flex; align-items: center; gap: 8px;">
+      <template v-if="currentUser">
+        <KarbovanetsBadge @click="handleItemClick(() => emit('open-donate'))" />
+        <InboxAndAlerts />
+      </template>
       <button
         v-else
         type="button"
@@ -314,6 +318,11 @@ onUnmounted(() => {
         <span class="pawn-badge">♞</span>
         <span class="logo-title">Chess<span class="green">.ua</span></span>
       </a>
+
+      <!-- Рахунок Карбованців угорі сайдбару -->
+      <div v-if="currentUser" style="padding: 4px 10px 8px;">
+        <KarbovanetsBadge style="width: 100%; justify-content: space-between;" @click="handleItemClick(() => emit('open-donate'))" />
+      </div>
 
       <nav class="sidebar-nav">
         <div
