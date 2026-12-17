@@ -222,7 +222,7 @@
         <div class="panel-box">
           <div class="panel-box-head">
             <h3>Історія партій ({{ totalGames }})</h3>
-            <button type="button" class="link-more" @click="activeTab = 'games'">
+            <button type="button" class="link-more" @click="activeTab = 'stats'">
               Докладніше ›
             </button>
           </div>
@@ -406,20 +406,56 @@
       </div>
     </div>
 
-    <!-- ==================== 3. ПАРТІЇ ==================== -->
-    <div v-else-if="activeTab === 'games'" class="panel-box">
+    <!-- ==================== 3. ДОСЯГНЕННЯ (ГРАМОТИ ТА СВІДОЦТВА) ==================== -->
+    <div v-else-if="activeTab === 'achievements'" class="panel-box">
       <div class="panel-box-head">
-        <h3>Усі партії ({{ totalGames }})</h3>
-        <button type="button" class="btn-play-green-sm" @click="$emit('start-game')">
-          + Нова партія
+        <h3>Досягнення ({{ userAchievements.length }})</h3>
+        <button
+          v-if="canEditProfile"
+          type="button"
+          class="btn-play-green-sm"
+          @click="openAchievementModal"
+        >
+          + Додати досягнення
         </button>
       </div>
 
-      <div class="stats-summary-strip">
-        <div class="stat-pill win"><span>Зіграно партій</span><strong>{{ totalGames }}</strong></div>
-        <div class="stat-pill win"><span>Перемог</span><strong>{{ targetUser.wins || 0 }}</strong></div>
-        <div class="stat-pill draw"><span>Нічиїх</span><strong>{{ targetUser.draws || 0 }}</strong></div>
-        <div class="stat-pill loss"><span>Поразок</span><strong>{{ targetUser.losses || 0 }}</strong></div>
+      <div v-if="userAchievements.length === 0" class="empty-wall-box">
+        {{
+          canEditProfile
+            ? 'Додайте фото ваших грамот, дипломів або свідоцтв про здобуття шахових розрядів із реального життя!'
+            : `Користувач ${targetUser.nickname} ще не додав фото своїх досягнень.`
+        }}
+      </div>
+
+      <div v-else class="achievements-photo-grid">
+        <div
+          v-for="item in userAchievements"
+          :key="item.id"
+          class="achievement-photo-card"
+        >
+          <div class="ach-img-wrap" @click="lightboxAchievement = item">
+            <img :src="item.imageUrl" :alt="item.title" loading="lazy" />
+            <div class="ach-zoom-hint">
+              <Icon icon="mdi:magnify-plus-outline" /> Переглянути
+            </div>
+          </div>
+
+          <div class="ach-card-body">
+            <div class="ach-card-title">{{ item.title }}</div>
+            <div v-if="item.dateText" class="ach-card-date">{{ item.dateText }}</div>
+            <p v-if="item.description" class="ach-card-desc">{{ item.description }}</p>
+
+            <button
+              v-if="canEditProfile"
+              type="button"
+              class="btn-ach-delete"
+              @click="deleteAchievement(item.id)"
+            >
+              <Icon icon="mdi:trash-can-outline" /> Видалити
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -591,7 +627,7 @@
     <!-- ==================== 7. НАГОРОДИ ==================== -->
     <div v-else-if="activeTab === 'awards'" class="panel-box">
       <div class="panel-box-head">
-        <h3>Досягнення ({{ awardsList.length }})</h3>
+        <h3>Нагороди ({{ awardsList.length }})</h3>
       </div>
 
       <div class="awards-full-grid">
@@ -659,6 +695,93 @@
           <button type="button" class="btn-save" @click="saveProfileBanner">
             Зберегти банер
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== МОДАЛКА ДОДАВАННЯ ДОСЯГНЕННЯ ==================== -->
+    <div
+      v-if="canEditProfile && isAchievementModalOpen"
+      class="modal-overlay"
+      @click.self="isAchievementModalOpen = false"
+    >
+      <div class="banner-modal-box">
+        <h3>Додати грамоту або свідоцтво</h3>
+
+        <label>Назва досягнення *</label>
+        <input
+          v-model="achForm.title"
+          type="text"
+          placeholder="Наприклад: II розряд з шахів або 1 місце на чемпіонаті області"
+        />
+
+        <label>Дата / рік отримання</label>
+        <input
+          v-model="achForm.dateText"
+          type="text"
+          placeholder="Наприклад: 2026 р. або 15.05.2025"
+        />
+
+        <label>Короткий опис (необов'язково)</label>
+        <textarea
+          v-model="achForm.description"
+          rows="2"
+          placeholder="Де проходив турнір або яка кваліфікаційна комісія видала свідоцтво..."
+        ></textarea>
+
+        <label>Фото документа (JPG / PNG / WebP) *</label>
+        <input
+          type="file"
+          accept="image/*"
+          class="ach-file-input"
+          @change="handleAchievementFileChange"
+        />
+
+        <div v-if="achError" class="ach-error-text">{{ achError }}</div>
+
+        <div v-if="achForm.imageUrl" class="ach-preview-box">
+          <img :src="achForm.imageUrl" alt="Попередній перегляд" />
+        </div>
+
+        <div class="banner-modal-actions">
+          <button
+            type="button"
+            class="btn-cancel"
+            @click="isAchievementModalOpen = false"
+          >
+            Скасувати
+          </button>
+          <button
+            type="button"
+            class="btn-save"
+            :disabled="isSavingAchievement"
+            @click="saveAchievement"
+          >
+            {{ isSavingAchievement ? 'Збереження...' : 'Зберегти' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== ЛАЙТБОКС ПЕРЕГЛЯДУ ФОТО ==================== -->
+    <div
+      v-if="lightboxAchievement"
+      class="modal-overlay ach-lightbox-overlay"
+      @click.self="lightboxAchievement = null"
+    >
+      <div class="ach-lightbox-box">
+        <button
+          type="button"
+          class="ach-lightbox-close"
+          @click="lightboxAchievement = null"
+        >
+          ✕
+        </button>
+        <img :src="lightboxAchievement.imageUrl" :alt="lightboxAchievement.title" />
+        <div class="ach-lightbox-caption">
+          <strong>{{ lightboxAchievement.title }}</strong>
+          <span v-if="lightboxAchievement.dateText"> • {{ lightboxAchievement.dateText }}</span>
+          <p v-if="lightboxAchievement.description">{{ lightboxAchievement.description }}</p>
         </div>
       </div>
     </div>
@@ -740,6 +863,7 @@ const targetUser = computed(() => {
     roles: ['unranked'],
     extraBadges: [],
     friends: [],
+    achievements: [],
     title: '',
     realName: '',
     city: 'Україна',
@@ -827,10 +951,14 @@ const totalGames = computed(
   () => (targetUser.value.wins || 0) + (targetUser.value.losses || 0) + (targetUser.value.draws || 0)
 )
 
+const userAchievements = computed(() =>
+  Array.isArray(targetUser.value.achievements) ? targetUser.value.achievements : []
+)
+
 const tabs = computed(() => [
   { id: 'overview', label: 'Огляд' },
   { id: 'wall', label: `Записи профілю (${userWallPosts.value.length})` },
-  { id: 'games', label: 'Партії' },
+  { id: 'achievements', label: `Досягнення (${userAchievements.value.length})` },
   { id: 'stats', label: 'Статистика' },
   { id: 'posts', label: `Публікації (${allUserPosts.value.length})` },
   { id: 'friends', label: `Друзі (${communityFriends.value.length})` },
@@ -949,6 +1077,108 @@ const saveProfileBanner = async () => {
   }
   await updateUserBanner(targetUser.value.id, bannerInput.value)
   isBannerModalOpen.value = false
+}
+
+// ==================== ДОСЯГНЕННЯ (РЕАЛЬНІ ГРАМОТИ ТА СВІДОЦТВА) ====================
+const isAchievementModalOpen = ref(false)
+const isSavingAchievement = ref(false)
+const achError = ref('')
+const lightboxAchievement = ref(null)
+
+const achForm = reactive({
+  title: '',
+  dateText: '',
+  description: '',
+  imageUrl: ''
+})
+
+const openAchievementModal = () => {
+  if (!canEditProfile.value) return
+  achForm.title = ''
+  achForm.dateText = ''
+  achForm.description = ''
+  achForm.imageUrl = ''
+  achError.value = ''
+  isAchievementModalOpen.value = true
+}
+
+const compressImageToDataUrl = (file, maxWidth = 1000, quality = 0.78) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      const img = new Image()
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(img.width * scale)
+        canvas.height = Math.round(img.height * scale)
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', quality))
+      }
+      img.onerror = reject
+      img.src = ev.target.result
+    }
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+
+const handleAchievementFileChange = async (event) => {
+  const file = event.target.files?.[0]
+  if (!file) return
+  achError.value = ''
+
+  if (!file.type.startsWith('image/')) {
+    achError.value = 'Будь ласка, оберіть файл зображення (JPG, PNG, WebP).'
+    return
+  }
+
+  try {
+    achForm.imageUrl = await compressImageToDataUrl(file)
+  } catch {
+    achError.value = 'Не вдалося обробити зображення. Спробуйте інший файл.'
+  }
+}
+
+const saveAchievement = async () => {
+  if (!canEditProfile.value) return
+  if (!achForm.title.trim()) {
+    achError.value = 'Введіть назву досягнення.'
+    return
+  }
+  if (!achForm.imageUrl) {
+    achError.value = 'Оберіть фото грамоти або свідоцтва.'
+    return
+  }
+
+  isSavingAchievement.value = true
+  try {
+    const newItem = {
+      id: 'ach-' + Date.now(),
+      title: achForm.title.trim(),
+      dateText: achForm.dateText.trim(),
+      description: achForm.description.trim(),
+      imageUrl: achForm.imageUrl,
+      createdAt: Date.now()
+    }
+    const updated = [newItem, ...userAchievements.value]
+    await updateUserProfile({ achievements: updated })
+    isAchievementModalOpen.value = false
+    saveSuccess.value = true
+    setTimeout(() => {
+      saveSuccess.value = false
+    }, 2500)
+  } catch {
+    achError.value = 'Помилка збереження. Спробуйте менше фото.'
+  } finally {
+    isSavingAchievement.value = false
+  }
+}
+
+const deleteAchievement = async (id) => {
+  if (!canEditProfile.value) return
+  const updated = userAchievements.value.filter((item) => item.id !== id)
+  await updateUserProfile({ achievements: updated })
 }
 
 const userWallPosts = computed(() => {
@@ -2029,6 +2259,178 @@ const getPrefixClass = (prefix) => {
   text-align: center;
   color: #989795;
   font-size: 14px;
+}
+
+/* ДОСЯГНЕННЯ (ГРАМОТИ ТА СВІДОЦТВА) */
+.achievements-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.achievement-photo-card {
+  background: #1e1d1a;
+  border: 1px solid #3c3a37;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.ach-img-wrap {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #141311;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.ach-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.2s ease;
+}
+
+.ach-img-wrap:hover img {
+  transform: scale(1.03);
+}
+
+.ach-zoom-hint {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ach-card-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.ach-card-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.ach-card-date {
+  font-size: 12px;
+  color: #81b64c;
+  font-weight: 700;
+}
+
+.ach-card-desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #bababa;
+  line-height: 1.4;
+}
+
+.btn-ach-delete {
+  margin-top: auto;
+  align-self: flex-start;
+  background: transparent;
+  border: 1px solid #3c3a37;
+  color: #f87171;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.btn-ach-delete:hover {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.ach-file-input {
+  padding: 6px !important;
+  font-size: 13px !important;
+}
+
+.ach-error-text {
+  color: #f87171;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ach-preview-box {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #3c3a37;
+  max-height: 180px;
+  display: flex;
+  justify-content: center;
+  background: #141311;
+}
+
+.ach-preview-box img {
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.ach-lightbox-box {
+  position: relative;
+  max-width: 92vw;
+  max-height: 92vh;
+  background: #1a1917;
+  border: 1px solid #3c3a37;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.ach-lightbox-box img {
+  max-width: 100%;
+  max-height: 75vh;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.ach-lightbox-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  background: rgba(0, 0, 0, 0.75);
+  border: 1px solid #45423e;
+  color: #ffffff;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-weight: 900;
+}
+
+.ach-lightbox-caption {
+  text-align: center;
+  color: #e5e7eb;
+  font-size: 14px;
+}
+
+.ach-lightbox-caption p {
+  margin: 4px 0 0;
+  color: #bababa;
+  font-size: 13px;
 }
 
 /* МОДАЛКИ */
