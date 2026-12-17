@@ -1079,17 +1079,20 @@ const saveProfileBanner = async () => {
   isBannerModalOpen.value = false
 }
 
-// ==================== ДОСЯГНЕННЯ (РЕАЛЬНІ ГРАМОТИ ТА СВІДОЦТВА) ====================
+// ==================== ДОСЯГНЕННЯ (ІЗ ЗАВАНТАЖЕННЯМ НА IMGBB) ====================
+const IMGBB_API_KEY = import.meta.env.VITE_IMGBB_API_KEY
+
 const isAchievementModalOpen = ref(false)
 const isSavingAchievement = ref(false)
 const achError = ref('')
 const lightboxAchievement = ref(null)
+const selectedAchFile = ref(null)
 
 const achForm = reactive({
   title: '',
   dateText: '',
   description: '',
-  imageUrl: ''
+  imageUrl: '' // локальне прев'ю до збереження
 })
 
 const openAchievementModal = () => {
@@ -1098,32 +1101,12 @@ const openAchievementModal = () => {
   achForm.dateText = ''
   achForm.description = ''
   achForm.imageUrl = ''
+  selectedAchFile.value = null
   achError.value = ''
   isAchievementModalOpen.value = true
 }
 
-const compressImageToDataUrl = (file, maxWidth = 1000, quality = 0.78) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      const img = new Image()
-      img.onload = () => {
-        const scale = Math.min(1, maxWidth / img.width)
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.round(img.width * scale)
-        canvas.height = Math.round(img.height * scale)
-        const ctx = canvas.getContext('2d')
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', quality))
-      }
-      img.onerror = reject
-      img.src = ev.target.result
-    }
-    reader.onerror = reject
-    reader.readAsDataURL(file)
-  })
-
-const handleAchievementFileChange = async (event) => {
+const handleAchievementFileChange = (event) => {
   const file = event.target.files?.[0]
   if (!file) return
   achError.value = ''
@@ -1133,11 +1116,35 @@ const handleAchievementFileChange = async (event) => {
     return
   }
 
-  try {
-    achForm.imageUrl = await compressImageToDataUrl(file)
-  } catch {
-    achError.value = 'Не вдалося обробити зображення. Спробуйте інший файл.'
+  // Ліміт ImgBB для безкоштовних акаунтів — 32 МБ
+  if (file.size > 32 * 1024 * 1024) {
+    achError.value = 'Файл занадто великий (максимум 32 МБ).'
+    return
   }
+
+  selectedAchFile.value = file
+  achForm.imageUrl = URL.createObjectURL(file)
+}
+
+const uploadImageToImgBB = async (file) => {
+  if (!IMGBB_API_KEY) {
+    throw new Error('Не вказано VITE_IMGBB_API_KEY у налаштуваннях.')
+  }
+
+  const formData = new FormData()
+  formData.append('image', file)
+
+  const response = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+    method: 'POST',
+    body: formData
+  })
+
+  const data = await response.json()
+  if (!response.ok || !data?.success) {
+    throw new Error(data?.error?.message || 'Помилка завантаження на ImgBB.')
+  }
+
+  return data.data.url
 }
 
 const saveAchievement = async () => {
@@ -1146,30 +1153,36 @@ const saveAchievement = async () => {
     achError.value = 'Введіть назву досягнення.'
     return
   }
-  if (!achForm.imageUrl) {
+  if (!selectedAchFile.value) {
     achError.value = 'Оберіть фото грамоти або свідоцтва.'
     return
   }
 
   isSavingAchievement.value = true
+  achError.value = ''
+
   try {
+    const uploadedUrl = await uploadImageToImgBB(selectedAchFile.value)
+
     const newItem = {
       id: 'ach-' + Date.now(),
       title: achForm.title.trim(),
       dateText: achForm.dateText.trim(),
       description: achForm.description.trim(),
-      imageUrl: achForm.imageUrl,
+      imageUrl: uploadedUrl,
       createdAt: Date.now()
     }
     const updated = [newItem, ...userAchievements.value]
     await updateUserProfile({ achievements: updated })
+
     isAchievementModalOpen.value = false
+    selectedAchFile.value = null
     saveSuccess.value = true
     setTimeout(() => {
       saveSuccess.value = false
     }, 2500)
-  } catch {
-    achError.value = 'Помилка збереження. Спробуйте менше фото.'
+  } catch (err) {
+    achError.value = err.message || 'Помилка збереження. Спробуйте ще раз.'
   } finally {
     isSavingAchievement.value = false
   }
