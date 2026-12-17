@@ -417,4 +417,94 @@ const copyJarLink = () => {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* ========== АДАПТАЦІЯ ПІД МОБІЛЬНІ ТЕЛЕФОНИ ========== */
+.donate-page-wrap,
+.donate-card,
+.donate-main-grid {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+/* Щоб текст усередині плашок та полів не розпирав картку */
+.donate-card * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .donate-page-wrap {
+    padding: 20px 12px 48px !important;
+  }
+
+  .donate-hero-header h1 {
+    font-size: 26px !important;
+    line-height: 1.2;
+  }
+
+  .donate-hero-header p {
+    font-size: 13.5px !important;
+  }
+
+  .donate-main-grid {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
+
+  .donate-card {
+    padding: 16px 14px !important;
+    width: 100% !important;
+  }
+
+  /* Сітка кнопок сум (50, 100, 200, 500, 1000): 2 або 3 в ряд без обрізання */
+  .amount-presets-grid,
+  .presets-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  .preset-btn {
+    width: 100% !important;
+    padding: 10px 8px !important;
+    font-size: 13.5px !important;
+  }
+
+  /* Плашка «Ви отримаєте на акаунт: +100 Карбованців» */
+  .reward-preview,
+  .krb-reward-box,
+  .donate-reward-banner {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 4px !important;
+    width: 100% !important;
+    font-size: 13.5px !important;
+    word-break: break-word;
+  }
+
+  /* Поля вводу та коментар */
+  .donate-card input,
+  .donate-card textarea {
+    width: 100% !important;
+    max-width: 100% !important;
+    font-size: 14px !important;
+  }
+
+  /* Підказка з тегом [Chess.ua: ...] */
+  .comment-hint,
+  .donate-hint {
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    font-size: 12px !important;
+  }
+
+  .btn-donate-submit,
+  .btn-open-jar {
+    width: 100% !important;
+    font-size: 14px !important;
+    padding: 12px 14px !important;
+  }
+}
 </style>
