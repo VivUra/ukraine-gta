@@ -2437,143 +2437,142 @@ const getPrefixClass = (prefix) => {
     border-bottom: 1px solid #2e2c29;
   }
 }
-
 /* ========================================================= */
-/* МОБІЛЬНА ВЕРСІЯ ФОРУМУ (ЯК В ОРИГІНАЛІ XENFORO)           */
+/* МОБІЛЬНА ВЕРСІЯ ФОРУМУ (1 В 1 ЯК В ОРИГІНАЛІ XENFORO)     */
 /* ========================================================= */
 .forum-page,
-.forum-container,
-.forum-sections-list,
-.forum-node,
-.forum-section-card {
+.forum-page .container,
+.sections-list,
+.section-card {
   max-width: 100%;
   box-sizing: border-box;
   overflow-x: hidden;
 }
 
 @media (max-width: 768px) {
-  .forum-page,
-  .forum-container {
-    padding: 16px 10px 48px !important;
+  .forum-page .container {
+    padding: 12px 10px 40px !important;
   }
 
-  .forum-header h1 {
-    font-size: 22px !important;
-    margin-bottom: 10px !important;
+  .forum-title {
+    font-size: 20px !important;
   }
 
-  /* Компактна картка розділу як в оригіналі */
-  .forum-node,
-  .forum-section-card,
-  .section-row {
-    display: grid !important;
-    grid-template-columns: 36px minmax(0, 1fr) !important;
-    grid-template-areas:
-      "icon main"
-      "last last" !important;
-    gap: 8px 12px !important;
-    padding: 12px 12px !important;
+  .sections-list {
+    gap: 8px !important;
+  }
+
+  /* Компактна картка розділу */
+  .section-card {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding: 11px 12px !important;
     border-radius: 6px !important;
     background: #232220 !important;
     border: 1px solid #32302d !important;
-    margin-bottom: 8px !important;
     width: 100% !important;
-    overflow: hidden !important;
+    min-width: 0 !important;
   }
 
-  /* Іконка розділу */
-  .node-icon,
-  .section-icon {
-    grid-area: icon !important;
-    width: 32px !important;
-    height: 32px !important;
-    font-size: 16px !important;
-    align-self: start !important;
-    margin-top: 2px !important;
-  }
-
-  /* Основний блок: Назва + Опис + Теми/Дописи */
-  .node-main,
-  .section-main,
-  .section-info {
-    grid-area: main !important;
+  /* Іконка зліва + Назва розділу */
+  .section-main {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
     min-width: 0 !important;
     width: 100% !important;
+    flex: none !important;
   }
 
-  .node-title,
-  .section-title {
-    font-size: 15.5px !important;
-    font-weight: 700 !important;
-    color: #f3f4f6 !important;
+  .section-icon {
+    width: 30px !important;
+    height: 30px !important;
+    font-size: 16px !important;
+    border-radius: 6px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .section-info {
+    min-width: 0 !important;
+    flex: 1 !important;
+  }
+
+  .section-name {
+    font-size: 15px !important;
+    font-weight: 800 !important;
     line-height: 1.25 !important;
-    margin-bottom: 3px !important;
+    color: #f3f4f6 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
   }
 
-  .node-description,
-  .section-desc {
-    font-size: 12px !important;
-    color: #9ca3af !important;
-    line-height: 1.3 !important;
-    margin-bottom: 6px !important;
+  /* Ховаємо зайві описи, бейджі доступу та кнопки підрозділів на телефонах */
+  .section-desc,
+  .node-perms-tags,
+  .subforums-grid,
+  .node-admin-btns {
+    display: none !important;
   }
 
-  /* Прибираємо табличний вигляд ТЕМИ | ДОПИСИ, робимо в один компактний рядок */
-  .node-stats,
+  /* Статистика + остання тема: Теми/Дописи в один рядок, під ними остання тема */
   .section-stats {
     display: flex !important;
     flex-direction: row !important;
+    flex-wrap: wrap !important;
     align-items: center !important;
-    gap: 12px !important;
-    padding: 0 !important;
-    border: none !important;
-    background: transparent !important;
-    margin-top: 4px !important;
+    gap: 6px 14px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding-left: 40px !important; /* рівно під назвою розділу */
+    box-sizing: border-box !important;
   }
 
-  .stat-col,
-  .stat-item {
+  .stat-box {
     display: inline-flex !important;
     flex-direction: row !important;
     align-items: baseline !important;
     gap: 4px !important;
-    text-align: left !important;
-    font-size: 12px !important;
-    color: #9ca3af !important;
+    min-width: 0 !important;
   }
 
   .stat-label {
     font-size: 11.5px !important;
-    text-transform: none !important;
-    color: #8b8985 !important;
+    font-weight: 400 !important;
+    text-transform: capitalize !important;
+    color: #9ca3af !important;
   }
 
-  .stat-value {
+  .stat-label::after {
+    content: ':';
+  }
+
+  .stat-val {
     font-size: 12px !important;
     font-weight: 700 !important;
     color: #e5e7eb !important;
   }
 
-  /* Блок останньої теми — на всю ширину знизу, як в оригіналі */
-  .node-extra,
-  .section-last-post,
-  .last-topic-col {
-    grid-area: last !important;
+  /* Блок останньої теми на всю ширину знизу */
+  .last-post-box {
     width: 100% !important;
     min-width: 0 !important;
-    padding: 8px 0 0 0 !important;
-    margin: 2px 0 0 0 !important;
+    margin-top: 2px !important;
+    padding-top: 7px !important;
     border-top: 1px solid #32302d !important;
-    border-left: none !important;
-    background: transparent !important;
+    margin-left: -40px !important;
+    padding-left: 0 !important;
+    width: calc(100% + 40px) !important;
   }
 
-  .last-topic-title,
   .last-post-title {
     display: flex !important;
     align-items: center !important;
     gap: 6px !important;
-    font-size: 13px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
     color: #e5e7eb !important;
     white-space: nowrap !important;
     overflow: hidden !important;
@@ -2581,29 +2580,54 @@ const getPrefixClass = (prefix) => {
     max-width: 100% !important;
   }
 
-  .last-topic-meta,
-  .last-post-meta {
+  .last-post-title .topic-prefix {
+    flex-shrink: 0 !important;
+    font-size: 10px !important;
+    padding: 1px 6px !important;
+  }
+
+  .last-post-meta,
+  .no-posts {
     font-size: 11.5px !important;
     color: #9ca3af !important;
-    margin-top: 3px !important;
+    margin-top: 2px !important;
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
   }
 
-  /* Плашки доступу / підрозділи — робимо компактнішими */
-  .access-badges,
-  .subforums-list {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 4px !important;
-    margin-top: 6px !important;
+  /* Адаптація списку тем усередині розділу */
+  .thread-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    padding: 11px 12px !important;
   }
 
-  .access-badge,
-  .subforum-chip {
-    font-size: 10.5px !important;
-    padding: 2px 6px !important;
+  .thread-row-left,
+  .thread-row-right {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .thread-row-title {
+    flex-wrap: wrap !important;
+    font-size: 13.5px !important;
+  }
+
+  .thread-counters {
+    text-align: left !important;
+    display: flex !important;
+    gap: 12px !important;
+  }
+
+  /* Форма створення теми */
+  .qt-title-row {
+    flex-direction: column !important;
+  }
+
+  .form-row-2 {
+    grid-template-columns: 1fr !important;
   }
 }
 </style>
