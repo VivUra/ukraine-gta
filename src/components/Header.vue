@@ -17,6 +17,7 @@ import AuthModal from './AuthModal.vue'
 import InboxAndAlerts from './InboxAndAlerts.vue'
 import ModerationModal from './ModerationModal.vue'
 import KarbovanetsBadge from './KarbovanetsBadge.vue'
+import { logAdminAction } from '../utils/adminLogger.js'
 
 defineProps({
   activePage: {
@@ -75,6 +76,24 @@ const isLeadDeveloper = computed(() => {
   return leadDevRole ? getRoleLevel(currentUser.value) >= leadDevRole.level : false
 })
 
+const canViewLogs = computed(() => {
+  if (!currentUser.value) return false
+  if (isLeadDeveloper.value) return true
+  const roles = normalizeUserRoles(currentUser.value)
+  if (
+    roles.some((r) =>
+      ['senior_admin', 'deputy_head_admin', 'zga', 'head_admin', 'owner', 'lead_dev'].includes(
+        String(r).toLowerCase()
+      )
+    )
+  ) {
+    return true
+  }
+  const seniorRole = ROLES_HIERARCHY.find((r) => r.id === 'senior_admin')
+  const seniorLvl = seniorRole ? seniorRole.level : 17
+  return getRoleLevel(currentUser.value) >= seniorLvl
+})
+
 const sidebarAvatar = computed(() => {
   if (!currentUser.value) return ''
   if (currentUser.value.avatarUrl) return currentUser.value.avatarUrl
@@ -108,6 +127,12 @@ const handleSendBroadcast = async () => {
       actorNickname: currentUser.value?.nickname || 'Адміністрація Chess.ua',
       actorAvatar: sidebarAvatar.value,
       text: broadcastText.value
+    })
+    await logAdminAction({
+      actionType: 'broadcast',
+      actorNickname: currentUser.value?.nickname || 'Адміністрація Chess.ua',
+      target: `Отримувачів: ${count}`,
+      details: `Розсилка: ${broadcastText.value.trim().slice(0, 120)}`
     })
     broadcastFeedback.value = `Повідомлення надіслано ${count} зареєстрованим гравцям!`
     broadcastText.value = ''
@@ -213,6 +238,9 @@ const moderationFlyoutItem = computed(() => {
     { label: 'Видача ролей', icon: '👑', action: () => openModerationSection('roles') },
     { label: 'Видача покарань', icon: '⚖️', action: () => openModerationSection('punishments') }
   ]
+  if (canViewLogs.value) {
+    items.push({ label: 'Логи', icon: '📋', action: () => openModerationSection('logs') })
+  }
   if (isLeadDeveloper.value) {
     items.push({ label: 'Заявки FIDE', icon: '🌐', action: () => openModerationSection('fide') })
     items.push({
