@@ -20,6 +20,8 @@ import {
   updateFideRequestStatus,
   deleteFideRequest
 } from '../utils/fideRequestsStore.js'
+import AdminLogsPanel from './AdminLogsPanel.vue'
+import { logAdminAction } from '../utils/adminLogger.js'
 
 const props = defineProps({
   isOpen: { type: Boolean, default: false },
@@ -83,6 +85,24 @@ const isLeadDeveloper = computed(() => {
   if (!currentUser.value) return false
   const roles = normalizeUserRoles(currentUser.value)
   return roles.includes('lead_dev') || myLevel.value >= 20
+})
+
+// Перевірка доступу до логів: від звання «Старший адміністратор» і вище
+const canViewLogs = computed(() => {
+  if (!currentUser.value) return false
+  if (isLeadDeveloper.value) return true
+  const roles = getUserRolesList(currentUser.value)
+  return roles.some((r) => {
+    const id = (r.id || '').toLowerCase()
+    const label = (r.label || '').toLowerCase()
+    return (
+      ['senior_admin', 'head_admin', 'deputy_head_admin', 'owner', 'lead_dev', 'developer'].includes(id) ||
+      label.includes('старший адміністратор') ||
+      label.includes('головний адміністратор') ||
+      label.includes('власник') ||
+      label.includes('розробник')
+    )
+  })
 })
 
 const pendingFideCount = computed(
@@ -153,28 +173,65 @@ const showSuccess = (msg) => {
 
 const handleSaveRoles = async () => {
   if (!selectedUser.value || !hasAccess.value) return
+  const targetNick = selectedUser.value.nickname
+  const allDefs = [...CHESS_RANKS, ...STAFF_ROLES]
+  const roleLabels = selectedRoles.value
+    .map((id) => allDefs.find((r) => r.id === id)?.label || id)
+    .join(', ')
+  const badgeLabels = selectedBadges.value
+    .map((id) => EXTRA_BADGES.find((b) => b.id === id)?.label || id)
+    .join(', ')
+
   await assignUserRoles(selectedUser.value.id, selectedRoles.value, selectedBadges.value)
-  showSuccess(`Ролі гравця ${selectedUser.value.nickname} оновлено!`)
+  await logAdminAction({
+    actionType: 'role',
+    actorNickname: currentUser.value?.nickname || 'Адміністратор',
+    target: targetNick,
+    details: badgeLabels
+      ? `Ролі: ${roleLabels} | Додатково: ${badgeLabels}`
+      : `Ролі: ${roleLabels}`
+  })
+  showSuccess(`Ролі гравця ${targetNick} оновлено!`)
 }
 
 const handleApplyPunishment = async () => {
   if (!selectedUser.value || !hasAccess.value) return
+  const targetNick = selectedUser.value.nickname
+  const typeLabel = punishType.value === 'ban' ? 'Бан' : 'Мут'
+  const durLabel =
+    Number(punishDuration.value) === 0 ? 'назавжди' : `на ${punishDuration.value} хв`
+  const reasonText = punishReason.value.trim() || 'не вказано'
+
   await punishUser(selectedUser.value.id, {
     type: punishType.value,
     durationMinutes: Number(punishDuration.value),
     reason: punishReason.value
   })
+  await logAdminAction({
+    actionType: 'punishment',
+    actorNickname: currentUser.value?.nickname || 'Адміністратор',
+    target: targetNick,
+    details: `${typeLabel} ${durLabel}. Причина: ${reasonText}`
+  })
   showSuccess(
     punishType.value === 'ban'
-      ? `Гравця ${selectedUser.value.nickname} заблоковано.`
-      : `Гравцю ${selectedUser.value.nickname} видано мут.`
+      ? `Гравця ${targetNick} заблоковано.`
+      : `Гравцю ${targetNick} видано мут.`
   )
   punishReason.value = ''
 }
 
 const handleRemovePunishment = async (type) => {
   if (!selectedUser.value || !hasAccess.value) return
+  const targetNick = selectedUser.value.nickname
+
   await unpunishUser(selectedUser.value.id, type)
+  await logAdminAction({
+    actionType: 'punishment',
+    actorNickname: currentUser.value?.nickname || 'Адміністратор',
+    target: targetNick,
+    details: type === 'ban' ? 'Знято бан' : 'Знято мут'
+  })
   showSuccess(type === 'ban' ? 'Бан знято!' : 'Мут знято!')
 }
 
@@ -314,6 +371,15 @@ const copyText = (text) => {
           ⚖️ Видача покарань
         </button>
         <button
+          v-if="canViewLogs"
+          type="button"
+          class="mod-tab-btn"
+          :class="{ active: activeModTab === 'logs' }"
+          @click="activeModTab = 'logs'"
+        >
+          📋 Логи
+        </button>
+        <button
           v-if="isLeadDeveloper"
           type="button"
           class="mod-tab-btn"
@@ -338,8 +404,13 @@ const copyText = (text) => {
         ✓ {{ statusToast }}
       </div>
 
+      <!-- ВКЛАДКА: ЛОГИ АДМІНІСТРАЦІЇ (ВІД СТАРШОГО АДМІНІСТРАТОРА) -->
+      <div v-if="activeModTab === 'logs' && canViewLogs" class="logs-mod-wrapper">
+        <AdminLogsPanel />
+      </div>
+
       <!-- ВКЛАДКА 3: ЗАЯВКИ FIDE (ВИКЛЮЧНО ДЛЯ ГОЛОВНОГО РОЗРОБНИКА) -->
-      <div v-if="activeModTab === 'fide' && isLeadDeveloper" class="fide-mod-panel">
+      <div v-else-if="activeModTab === 'fide' && isLeadDeveloper" class="fide-mod-panel">
         <div class="fide-mod-filters">
           <button
             type="button"
@@ -811,8 +882,8 @@ const copyText = (text) => {
     </div>
   </div>
 </template>
+
 <style scoped>
-/* Зберігай існуючі стилі ModerationModal і додай нижче ці класи для вкладки FIDE */
 .mod-counter-badge {
   display: inline-flex;
   align-items: center;
@@ -826,6 +897,12 @@ const copyText = (text) => {
   padding: 0 5px;
   border-radius: 999px;
   margin-left: 6px;
+}
+
+.logs-mod-wrapper {
+  padding: 16px 20px 22px;
+  max-height: 75vh;
+  overflow-y: auto;
 }
 
 .fide-mod-panel {
@@ -1073,8 +1150,7 @@ const copyText = (text) => {
 .btn-dec.clarify { background: #0284c7; color: #ffffff; }
 .btn-dec.reject { background: #dc2626; color: #ffffff; }
 .btn-dec.del { background: #312e2b; color: #fca5a5; margin-left: auto; }
-</style>
-<style scoped>
+
 .mod-backdrop {
   position: fixed;
   inset: 0;
@@ -1136,6 +1212,7 @@ const copyText = (text) => {
   border-bottom: 1px solid #312e2b;
   padding: 0 16px;
   gap: 8px;
+  overflow-x: auto;
 }
 
 .mod-tab-btn {
@@ -1147,6 +1224,7 @@ const copyText = (text) => {
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .mod-tab-btn:hover {
