@@ -31,6 +31,7 @@ const emit = defineEmits([
   'open-home',
   'open-forum',
   'open-clubs',
+  'open-staff',
   'open-rules',
   'open-fide',
   'open-donate',
@@ -178,6 +179,7 @@ const menuItems = [
     subItems: [
       { label: 'Форуми шахістів', icon: '💬', action: () => emit('open-forum') },
       { label: 'Клуби', icon: '🛡️', action: () => emit('open-clubs') },
+      { label: 'Керівництво', icon: '👑', action: () => emit('open-staff') },
       { label: 'Таблиці лідерів', icon: '🏅', action: () => emit('open-forum') },
       { label: 'Новини та статті', icon: '📰', action: () => emit('open-forum') }
     ]
@@ -359,7 +361,8 @@ onUnmounted(() => {
             class="sidebar-link"
             :class="{
               active:
-                (item.isForumTrigger && (activePage === 'forum' || activePage === 'clubs')) ||
+                (item.isForumTrigger &&
+                  (activePage === 'forum' || activePage === 'clubs' || activePage === 'staff')) ||
                 (item.id === 'train' && activePage === 'analysis') ||
                 (item.id === 'other' &&
                   (activePage === 'rules' || activePage === 'fide' || activePage === 'donate')) ||
