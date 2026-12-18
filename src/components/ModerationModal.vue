@@ -10,6 +10,7 @@ import {
   normalizeUserRoles,
   getRoleLevel,
   canAccessModeration,
+  canViewAdminLogs,
   getExtraBadgeInfo
 } from '../rolesConfig.js'
 import { currentUser, assignUserRoles, punishUser, unpunishUser } from '../utils/storage.js'
@@ -87,23 +88,8 @@ const isLeadDeveloper = computed(() => {
   return roles.includes('lead_dev') || myLevel.value >= 20
 })
 
-// Перевірка доступу до логів: від звання «Старший адміністратор» і вище
-const canViewLogs = computed(() => {
-  if (!currentUser.value) return false
-  if (isLeadDeveloper.value) return true
-  const roles = getUserRolesList(currentUser.value)
-  return roles.some((r) => {
-    const id = (r.id || '').toLowerCase()
-    const label = (r.label || '').toLowerCase()
-    return (
-      ['senior_admin', 'head_admin', 'deputy_head_admin', 'owner', 'lead_dev', 'developer'].includes(id) ||
-      label.includes('старший адміністратор') ||
-      label.includes('головний адміністратор') ||
-      label.includes('власник') ||
-      label.includes('розробник')
-    )
-  })
-})
+// Перевірка доступу до логів: від звання «Старший адміністратор» (17) і вище (Старший адмін, ЗГА, ГА, ГР)
+const canViewLogs = computed(() => canViewAdminLogs(currentUser.value))
 
 const pendingFideCount = computed(
   () => fideRequests.value.filter((r) => r.status === 'pending').length

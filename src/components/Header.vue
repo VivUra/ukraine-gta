@@ -5,7 +5,8 @@ import {
   ROLES_HIERARCHY,
   normalizeUserRoles,
   getRoleLevel,
-  canAccessModeration
+  canAccessModeration,
+  canViewAdminLogs
 } from '../rolesConfig.js'
 import {
   forumTopics,
@@ -60,6 +61,7 @@ const isSendingBroadcast = ref(false)
 const broadcastFeedback = ref('')
 
 const canModerate = computed(() => canAccessModeration(currentUser.value))
+const canViewLogs = computed(() => canViewAdminLogs(currentUser.value))
 
 const isAdminOrHigher = computed(() => {
   if (!currentUser.value) return false
@@ -74,24 +76,6 @@ const isLeadDeveloper = computed(() => {
   if (roles.includes('lead_dev')) return true
   const leadDevRole = ROLES_HIERARCHY.find((r) => r.id === 'lead_dev')
   return leadDevRole ? getRoleLevel(currentUser.value) >= leadDevRole.level : false
-})
-
-const canViewLogs = computed(() => {
-  if (!currentUser.value) return false
-  if (isLeadDeveloper.value) return true
-  const roles = normalizeUserRoles(currentUser.value)
-  if (
-    roles.some((r) =>
-      ['senior_admin', 'deputy_head_admin', 'zga', 'head_admin', 'owner', 'lead_dev'].includes(
-        String(r).toLowerCase()
-      )
-    )
-  ) {
-    return true
-  }
-  const seniorRole = ROLES_HIERARCHY.find((r) => r.id === 'senior_admin')
-  const seniorLvl = seniorRole ? seniorRole.level : 17
-  return getRoleLevel(currentUser.value) >= seniorLvl
 })
 
 const sidebarAvatar = computed(() => {

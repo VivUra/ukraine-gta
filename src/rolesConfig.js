@@ -84,3 +84,7 @@ export function canAccessModeration(userOrRole) {
 export function getExtraBadgeInfo(badgeId) {
   return EXTRA_BADGES.find((b) => b.id === badgeId) || null
 }
+
+export function canViewAdminLogs(userOrRole) {
+  return getRoleLevel(userOrRole) >= 17
+}
