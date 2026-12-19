@@ -17,6 +17,7 @@ import Footer from './components/Footer.vue'
 import Forum from './components/Forum.vue'
 import ClubsView from './components/ClubsView.vue'
 import StaffView from './components/StaffView.vue'
+import NewsView from './components/NewsView.vue'
 import PlatformRulesView from './components/PlatformRulesView.vue'
 import FideProfileView from './components/FideProfileView.vue'
 import DonateView from './components/DonateView.vue'
@@ -39,6 +40,7 @@ const resolveRouteFromUrl = () => {
   if (path.startsWith('/forum')) return { page: 'forum', nick: '', gameId: '' }
   if (path.startsWith('/clubs')) return { page: 'clubs', nick: '', gameId: '' }
   if (path.startsWith('/staff')) return { page: 'staff', nick: '', gameId: '' }
+  if (path.startsWith('/news')) return { page: 'news', nick: '', gameId: '' }
   if (path.startsWith('/rules')) return { page: 'rules', nick: '', gameId: '' }
   if (path.startsWith('/fide')) return { page: 'fide', nick: '', gameId: '' }
   if (path.startsWith('/donate')) return { page: 'donate', nick: '', gameId: '' }
@@ -96,23 +98,25 @@ const navigateTo = (page, param = '') => {
           ? '/clubs'
           : page === 'staff'
             ? '/staff'
-            : page === 'rules'
-              ? '/rules'
-              : page === 'fide'
-                ? '/fide'
-                : page === 'donate'
-                  ? '/donate'
-                  : page === 'analysis'
-                    ? '/analysis'
-                    : page === 'stats'
-                      ? '/stats'
-                      : page === 'tournaments'
-                        ? '/tournaments'
-                        : page === 'history'
-                          ? '/history'
-                          : page === 'bots'
-                            ? '/play/bots'
-                            : '/'
+            : page === 'news'
+              ? '/news'
+              : page === 'rules'
+                ? '/rules'
+                : page === 'fide'
+                  ? '/fide'
+                  : page === 'donate'
+                    ? '/donate'
+                    : page === 'analysis'
+                      ? '/analysis'
+                      : page === 'stats'
+                        ? '/stats'
+                        : page === 'tournaments'
+                          ? '/tournaments'
+                          : page === 'history'
+                            ? '/history'
+                            : page === 'bots'
+                              ? '/play/bots'
+                              : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -197,6 +201,7 @@ onUnmounted(() => {
       @open-forum="navigateTo('forum')"
       @open-clubs="navigateTo('clubs')"
       @open-staff="navigateTo('staff')"
+      @open-news="navigateTo('news')"
       @open-rules="navigateTo('rules')"
       @open-fide="navigateTo('fide')"
       @open-donate="navigateTo('donate')"
@@ -293,6 +298,11 @@ onUnmounted(() => {
       <!-- Керівництво та команда проєкту (/staff) -->
       <main v-else-if="currentPage === 'staff'" class="app-main">
         <StaffView @open-profile="(nick) => navigateTo('profile', nick)" />
+      </main>
+
+      <!-- Новини та статті (/news) -->
+      <main v-else-if="currentPage === 'news'" class="app-main">
+        <NewsView @open-profile="(nick) => navigateTo('profile', nick)" />
       </main>
 
       <!-- Правила платформи (/rules) -->

@@ -32,6 +32,7 @@ const emit = defineEmits([
   'open-forum',
   'open-clubs',
   'open-staff',
+  'open-news',
   'open-rules',
   'open-fide',
   'open-donate',
@@ -181,7 +182,7 @@ const menuItems = [
       { label: 'Клуби', icon: '🛡️', action: () => emit('open-clubs') },
       { label: 'Керівництво', icon: '👑', action: () => emit('open-staff') },
       { label: 'Таблиці лідерів', icon: '🏅', action: () => emit('open-forum') },
-      { label: 'Новини та статті', icon: '📰', action: () => emit('open-forum') }
+      { label: 'Новини та статті', icon: '📰', action: () => emit('open-news') }
     ]
   },
   {
@@ -362,7 +363,10 @@ onUnmounted(() => {
             :class="{
               active:
                 (item.isForumTrigger &&
-                  (activePage === 'forum' || activePage === 'clubs' || activePage === 'staff')) ||
+                  (activePage === 'forum' ||
+                    activePage === 'clubs' ||
+                    activePage === 'staff' ||
+                    activePage === 'news')) ||
                 (item.id === 'train' && activePage === 'analysis') ||
                 (item.id === 'other' &&
                   (activePage === 'rules' || activePage === 'fide' || activePage === 'donate')) ||
