@@ -28,9 +28,10 @@ const chatBodyRef = ref(null)
 // === ГОЛОСОВИЙ КАНАЛ (Discord-стиль) ===
 const voiceMembers = ref([])
 const inVoiceChannel = ref(false)
+// Перемикач виду: 'voice' (Discord-кімната на весь екран) або 'chat' (текстовий чат)
+const activeMainView = ref('chat')
 const micMuted = ref(false)
 const camEnabled = ref(false)
-const jitsiFrameRef = ref(null)
 const localVideoRef = ref(null)
 let localMediaStream = null
 
@@ -48,7 +49,6 @@ const scrollToBottom = async () => {
 }
 
 onMounted(() => {
-  // Слухач повідомлень чату
   const qMsg = query(
     collection(db, 'chess_chat_messages'),
     orderBy('createdAtMs', 'asc'),
@@ -62,7 +62,6 @@ onMounted(() => {
     scrollToBottom()
   })
 
-  // Слухач учасників у голосовому каналі
   unsubVoice = onSnapshot(collection(db, 'chess_voice_channel'), (snap) => {
     const now = Date.now()
     voiceMembers.value = snap.docs
@@ -79,7 +78,6 @@ onUnmounted(() => {
   }
 })
 
-// Відправка повідомлення
 const handleSendMessage = async () => {
   if (!currentUser.value) {
     window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
@@ -148,6 +146,13 @@ const stopLocalMedia = () => {
   }
 }
 
+const attachVideoStream = async () => {
+  await nextTick()
+  if (localVideoRef.value && localMediaStream) {
+    localVideoRef.value.srcObject = localMediaStream
+  }
+}
+
 const joinVoiceChannel = async () => {
   if (!currentUser.value) {
     window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
@@ -155,10 +160,10 @@ const joinVoiceChannel = async () => {
   }
 
   inVoiceChannel.value = true
+  activeMainView.value = 'voice'
   micMuted.value = false
   camEnabled.value = false
 
-  // Запитуємо доступ до мікрофона
   try {
     localMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
   } catch (err) {
@@ -171,6 +176,7 @@ const joinVoiceChannel = async () => {
 
 const leaveVoiceChannel = async () => {
   inVoiceChannel.value = false
+  activeMainView.value = 'chat'
   micMuted.value = false
   camEnabled.value = false
   stopLocalMedia()
@@ -216,10 +222,7 @@ const toggleCamera = async () => {
         localMediaStream.addTrack(videoTrack)
       }
       camEnabled.value = true
-      await nextTick()
-      if (localVideoRef.value) {
-        localVideoRef.value.srcObject = localMediaStream
-      }
+      await attachVideoStream()
     } catch (err) {
       alert('Не вдалося увімкнути камеру. Перевірте дозволи браузера.')
       camEnabled.value = false
@@ -228,33 +231,55 @@ const toggleCamera = async () => {
   await syncVoiceState()
 }
 
-const jitsiRoomUrl = computed(() => {
-  const displayName = encodeURIComponent(currentUser.value?.nickname || 'Гравець Chess.ua')
-  return `https://meet.jit.si/ChessUA_MainVoiceChannel#userInfo.displayName="${displayName}"&config.prejoinPageEnabled=false&config.startWithAudioMuted=${micMuted.value}&config.startWithVideoMuted=${!camEnabled.value}`
-})
+const switchToView = async (view) => {
+  activeMainView.value = view
+  if (view === 'voice' && camEnabled.value) {
+    await attachVideoStream()
+  }
+  if (view === 'chat') {
+    scrollToBottom()
+  }
+}
 </script>
 
 <template>
   <div class="chat-layout">
-    <!-- ЛІВА ПАНЕЛЬ: ГОЛОСОВИЙ КАНАЛ (СТИЛЬ DISCORD) -->
+    <!-- ЛІВА ПАНЕЛЬ: СПИСОК КАНАЛІВ (СТИЛЬ DISCORD) -->
     <aside class="voice-sidebar">
       <div class="voice-panel-header">
-        <span class="voice-badge">🔊</span>
+        <span class="voice-badge">♟️</span>
         <div>
-          <h3>Голосовий канал</h3>
-          <p>Загальна кімната Chess.ua</p>
+          <h3>Chess.ua</h3>
+          <p>Спільнота та голос</p>
         </div>
       </div>
 
-      <div class="voice-room-card">
-        <div class="voice-room-top">
+      <!-- Кнопка переходу в текстовий чат -->
+      <button
+        type="button"
+        class="channel-nav-btn"
+        :class="{ active: activeMainView === 'chat' }"
+        @click="switchToView('chat')"
+      >
+        <span class="ch-hash">#</span>
+        <span>Загальний чат</span>
+      </button>
+
+      <!-- Блок голосового каналу -->
+      <div class="voice-section-label">ГОЛОСОВІ КАНАЛИ</div>
+      <div class="voice-room-card" :class="{ joined: inVoiceChannel }">
+        <button
+          type="button"
+          class="voice-room-top-btn"
+          @click="inVoiceChannel ? switchToView('voice') : joinVoiceChannel()"
+        >
           <span class="room-dot" :class="{ online: voiceMembers.length > 0 }"></span>
-          <span class="room-name">Загальний голос</span>
+          <span class="room-name">🔊 Загальний голос</span>
           <span class="room-count">{{ voiceMembers.length }}</span>
-        </div>
+        </button>
 
         <div v-if="voiceMembers.length === 0" class="voice-empty">
-          У каналі поки нікого немає. Станьте першим!
+          У каналі поки нікого немає
         </div>
 
         <div v-else class="voice-members-list">
@@ -277,7 +302,6 @@ const jitsiRoomUrl = computed(() => {
           </div>
         </div>
 
-        <!-- Кнопка входу / виходу -->
         <button
           v-if="!inVoiceChannel"
           type="button"
@@ -286,61 +310,158 @@ const jitsiRoomUrl = computed(() => {
         >
           🔊 Приєднатися до каналу
         </button>
+      </div>
 
-        <div v-else class="voice-controls-box">
-          <!-- Локальне прев'ю камери -->
-          <div v-if="camEnabled" class="local-cam-preview">
-            <video ref="localVideoRef" autoplay muted playsinline></video>
+      <!-- Нижня панель стану підключення (як у Discord) -->
+      <div v-if="inVoiceChannel" class="discord-mini-status">
+        <div class="dms-top" @click="switchToView('voice')">
+          <div class="dms-info">
+            <span class="dms-ok">● Голосовий зв'язок</span>
+            <span class="dms-room">Загальний голос</span>
           </div>
-
-          <div class="voice-btns-row">
-            <button
-              type="button"
-              class="btn-vc"
-              :class="{ off: micMuted }"
-              :title="micMuted ? 'Увімкнути мікрофон' : 'Вимкнути мікрофон'"
-              @click="toggleMic"
-            >
-              {{ micMuted ? '🔇 Мікрофон вимк' : '🎙️ Мікрофон увімк' }}
-            </button>
-
-            <button
-              type="button"
-              class="btn-vc"
-              :class="{ active: camEnabled }"
-              :title="camEnabled ? 'Вимкнути камеру' : 'Увімкнути камеру'"
-              @click="toggleCamera"
-            >
-              {{ camEnabled ? '📹 Камера увімк' : '📷 Камера вимк' }}
-            </button>
-          </div>
-
-          <button type="button" class="btn-voice-leave" @click="leaveVoiceChannel">
-            ✕ Вийти з каналу
+          <button
+            type="button"
+            class="dms-hangup"
+            title="Вийти з каналу"
+            @click.stop="leaveVoiceChannel"
+          >
+            📞
+          </button>
+        </div>
+        <div class="dms-controls">
+          <button
+            type="button"
+            class="dms-btn"
+            :class="{ off: micMuted }"
+            @click="toggleMic"
+          >
+            {{ micMuted ? '🔇' : '🎙️' }}
+          </button>
+          <button
+            type="button"
+            class="dms-btn"
+            :class="{ on: camEnabled }"
+            @click="toggleCamera"
+          >
+            {{ camEnabled ? '📹' : '📷' }}
+          </button>
+          <button
+            type="button"
+            class="dms-btn"
+            title="Відкрити вікно каналу"
+            @click="switchToView('voice')"
+          >
+            ⛶
           </button>
         </div>
       </div>
-
-      <!-- Вбудований реальний аудіо/відео міст (відкривається лише коли гравець у каналі) -->
-      <div v-if="inVoiceChannel" class="jitsi-mini-wrap">
-        <div class="jitsi-note">Живий аудіо/відео зв'язок:</div>
-        <iframe
-          ref="jitsiFrameRef"
-          :src="jitsiRoomUrl"
-          allow="camera; microphone; fullscreen; display-capture; autoplay"
-          class="jitsi-iframe"
-        ></iframe>
-      </div>
     </aside>
 
+    <!-- ПРАВА ЧАСТИНА: DISCORD ГОЛОСОВА КІМНАТА -->
+    <section v-if="activeMainView === 'voice' && inVoiceChannel" class="discord-voice-stage">
+      <div class="discord-stage-header">
+        <div class="dsh-left">
+          <span class="dsh-icon">🔊</span>
+          <h2>Загальний голос</h2>
+          <span class="dsh-pill">{{ voiceMembers.length }} у каналі</span>
+        </div>
+        <button
+          type="button"
+          class="btn-back-to-chat"
+          @click="switchToView('chat')"
+        >
+          💬 Відкрити чат
+        </button>
+      </div>
+
+      <!-- Сітка учасників у стилі Discord -->
+      <div class="discord-tiles-grid">
+        <div
+          v-for="m in voiceMembers"
+          :key="m.id"
+          class="discord-tile"
+          :class="{ speaking: !m.micMuted, 'has-video': m.nickname === myNickname && camEnabled }"
+          @click="emit('open-profile', m.nickname)"
+        >
+          <!-- Живе відео для власної камери -->
+          <video
+            v-if="m.nickname === myNickname && camEnabled"
+            ref="localVideoRef"
+            autoplay
+            muted
+            playsinline
+            class="tile-video"
+          ></video>
+
+          <!-- Аватарка, якщо камера вимкнена -->
+          <div v-else class="tile-avatar-circle">
+            <img v-if="m.avatarUrl" :src="m.avatarUrl" :alt="m.nickname" />
+            <span v-else>{{ m.nickname?.charAt(0).toUpperCase() || '?' }}</span>
+          </div>
+
+          <div class="tile-footer">
+            <span class="tile-nick">
+              {{ m.nickname }}
+              <em v-if="m.nickname === myNickname">(Ви)</em>
+            </span>
+            <span class="tile-state-icons">
+              <span v-if="m.camEnabled">📹</span>
+              <span v-if="m.micMuted" class="muted-tag">🔇</span>
+              <span v-else class="live-tag">🎙️</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Кругла нижня панель керування як у Discord -->
+      <div class="discord-bottom-dock">
+        <button
+          type="button"
+          class="dock-circle-btn"
+          :class="{ muted: micMuted }"
+          :title="micMuted ? 'Увімкнути мікрофон' : 'Вимкнути мікрофон'"
+          @click="toggleMic"
+        >
+          <span>{{ micMuted ? '🔇' : '🎙️' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-circle-btn"
+          :class="{ active: camEnabled }"
+          :title="camEnabled ? 'Вимкнути камеру' : 'Увімкнути камеру'"
+          @click="toggleCamera"
+        >
+          <span>{{ camEnabled ? '📹' : '📷' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-circle-btn leave"
+          title="Залишити голосовий канал"
+          @click="leaveVoiceChannel"
+        >
+          <span>✕</span>
+        </button>
+      </div>
+    </section>
+
     <!-- ПРАВА ЧАСТИНА: ТЕКСТОВИЙ ЧАТ (СТИЛЬ TELEGRAM) -->
-    <section class="tg-chat-panel">
+    <section v-else class="tg-chat-panel">
       <div class="tg-chat-header">
         <div class="tg-group-ava">♟️</div>
         <div class="tg-group-info">
           <h2>Спілкування Chess.ua</h2>
           <span>Загальна група • {{ messages.length }} повідомлень</span>
         </div>
+        <button
+          v-if="inVoiceChannel"
+          type="button"
+          class="btn-return-voice"
+          @click="switchToView('voice')"
+        >
+          🔊 Повернутись у голос
+        </button>
       </div>
 
       <div ref="chatBodyRef" class="tg-chat-body">
@@ -354,9 +475,10 @@ const jitsiRoomUrl = computed(() => {
           class="tg-msg-row"
           :class="{ own: msg.authorNickname === myNickname }"
         >
+          <!-- Аватарка з переходом у профіль для ВСІХ повідомлень -->
           <div
-            v-if="msg.authorNickname !== myNickname"
             class="tg-msg-ava"
+            :title="`Перейти до профілю ${msg.authorNickname}`"
             @click="emit('open-profile', msg.authorNickname)"
           >
             <img v-if="msg.authorAvatar" :src="msg.authorAvatar" :alt="msg.authorNickname" />
@@ -366,16 +488,14 @@ const jitsiRoomUrl = computed(() => {
           <div class="tg-bubble">
             <div class="tg-bubble-top">
               <button
-                v-if="msg.authorNickname !== myNickname"
                 type="button"
                 class="tg-author-btn"
+                :title="`Відкрити профіль ${msg.authorNickname}`"
                 @click="emit('open-profile', msg.authorNickname)"
               >
                 {{ msg.authorNickname }}
               </button>
-              <span v-if="msg.authorNickname !== myNickname" class="tg-elo">
-                ♔ {{ msg.authorElo || 1200 }}
-              </span>
+              <span class="tg-elo">♔ {{ msg.authorElo || 1200 }}</span>
 
               <button
                 v-if="canModerate || msg.authorNickname === myNickname"
@@ -421,9 +541,9 @@ const jitsiRoomUrl = computed(() => {
 <style scoped>
 .chat-layout {
   display: grid;
-  grid-template-columns: 300px 1fr;
+  grid-template-columns: 280px 1fr;
   gap: 16px;
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 20px 16px;
   height: calc(100vh - 40px);
@@ -431,7 +551,7 @@ const jitsiRoomUrl = computed(() => {
   color: #ffffff;
 }
 
-/* === ГОЛОСОВИЙ КАНАЛ (Discord) === */
+/* === ЛІВА ПАНЕЛЬ КАНАЛІВ === */
 .voice-sidebar {
   background: #1d1b18;
   border: 1px solid #35322e;
@@ -439,7 +559,7 @@ const jitsiRoomUrl = computed(() => {
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   overflow-y: auto;
 }
 
@@ -452,9 +572,9 @@ const jitsiRoomUrl = computed(() => {
 }
 
 .voice-badge {
-  width: 38px;
-  height: 38px;
-  background: rgba(129, 182, 76, 0.18);
+  width: 36px;
+  height: 36px;
+  background: rgba(129, 182, 76, 0.2);
   border-radius: 10px;
   display: flex;
   align-items: center;
@@ -474,40 +594,91 @@ const jitsiRoomUrl = computed(() => {
   color: #989795;
 }
 
+.channel-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 10px;
+  color: #cfcdc9;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.channel-nav-btn:hover {
+  background: #2a2824;
+  color: #ffffff;
+}
+
+.channel-nav-btn.active {
+  background: #312e2b;
+  color: #ffffff;
+}
+
+.ch-hash {
+  color: #8b8986;
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.voice-section-label {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #8b8986;
+  margin-top: 6px;
+  padding-left: 4px;
+}
+
 .voice-room-card {
   background: #262421;
   border: 1px solid #3c3a37;
   border-radius: 10px;
-  padding: 12px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
-.voice-room-top {
+.voice-room-card.joined {
+  border-color: #22c55e;
+}
+
+.voice-room-top-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  background: transparent;
+  border: none;
+  color: #ffffff;
   font-size: 13.5px;
   font-weight: 800;
+  padding: 0;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
 }
 
 .room-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #6b7280;
 }
 
 .room-dot.online {
   background: #22c55e;
-  box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.75);
 }
 
 .room-count {
   margin-left: auto;
   background: #312e2b;
-  padding: 2px 7px;
+  padding: 1px 7px;
   border-radius: 999px;
   font-size: 11px;
   color: #d6d3d1;
@@ -517,20 +688,20 @@ const jitsiRoomUrl = computed(() => {
   font-size: 12px;
   color: #8b8986;
   text-align: center;
-  padding: 8px 0;
+  padding: 4px 0;
 }
 
 .voice-members-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .voice-member-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  padding: 5px 7px;
   border-radius: 7px;
   background: #1f1d1a;
   cursor: pointer;
@@ -541,14 +712,14 @@ const jitsiRoomUrl = computed(() => {
 }
 
 .vm-avatar {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: #312e2b;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   color: #81b64c;
   overflow: hidden;
@@ -572,8 +743,8 @@ const jitsiRoomUrl = computed(() => {
 
 .vm-icons {
   display: flex;
-  gap: 4px;
-  font-size: 12px;
+  gap: 3px;
+  font-size: 11.5px;
 }
 
 .btn-voice-join {
@@ -582,92 +753,274 @@ const jitsiRoomUrl = computed(() => {
   color: #1a1917;
   border: none;
   border-radius: 8px;
-  padding: 9px 12px;
+  padding: 9px 10px;
   font-weight: 900;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
 }
 
-.voice-controls-box {
+.discord-mini-status {
+  margin-top: auto;
+  background: #141312;
+  border: 1px solid #2e2b27;
+  border-radius: 10px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.local-cam-preview {
-  width: 100%;
-  border-radius: 8px;
-  overflow: hidden;
-  background: #111;
-  aspect-ratio: 16 / 9;
+.dms-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
 }
 
-.local-cam-preview video {
+.dms-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.dms-ok {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #22c55e;
+}
+
+.dms-room {
+  font-size: 11px;
+  color: #9ca3af;
+}
+
+.dms-hangup {
+  background: transparent;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.dms-controls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.dms-btn {
+  background: #2b2926;
+  border: 1px solid #3c3a37;
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.dms-btn.off {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: #ef4444;
+}
+
+.dms-btn.on {
+  background: rgba(129, 182, 76, 0.25);
+  border-color: #81b64c;
+}
+
+/* === DISCORD ГОЛОСОВА КІМНАТА === */
+.discord-voice-stage {
+  background: #111110;
+  border: 1px solid #35322e;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.discord-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  background: #1a1917;
+  border-bottom: 1px solid #2b2926;
+}
+
+.dsh-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dsh-icon {
+  font-size: 20px;
+}
+
+.dsh-left h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.dsh-pill {
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.btn-back-to-chat {
+  background: #2b2926;
+  border: 1px solid #413d38;
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-back-to-chat:hover {
+  background: #383531;
+}
+
+.discord-tiles-grid {
+  flex: 1;
+  padding: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  align-content: center;
+  justify-items: center;
+  overflow-y: auto;
+}
+
+.discord-tile {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 16 / 10;
+  background: #211f1c;
+  border: 2px solid #2e2b27;
+  border-radius: 14px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+
+.discord-tile:hover {
+  transform: translateY(-2px);
+}
+
+.discord-tile.speaking {
+  border-color: #22c55e;
+  box-shadow: 0 0 18px rgba(34, 197, 94, 0.25);
+}
+
+.tile-video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   transform: scaleX(-1);
 }
 
-.voice-btns-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.btn-vc {
+.tile-avatar-circle {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
   background: #312e2b;
-  border: 1px solid #45423e;
-  color: #ffffff;
-  border-radius: 7px;
-  padding: 7px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.btn-vc.off {
-  background: rgba(239, 68, 68, 0.22);
-  border-color: #ef4444;
-  color: #fca5a5;
-}
-
-.btn-vc.active {
-  background: rgba(129, 182, 76, 0.25);
-  border-color: #81b64c;
-  color: #d9f99d;
-}
-
-.btn-voice-leave {
-  width: 100%;
-  background: #dc2626;
-  color: #ffffff;
-  border: none;
-  border-radius: 7px;
-  padding: 8px;
-  font-size: 12.5px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.jitsi-mini-wrap {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  font-weight: 900;
+  color: #81b64c;
+  overflow: hidden;
+  border: 3px solid #3c3a37;
 }
 
-.jitsi-note {
-  font-size: 11.5px;
-  color: #a3e635;
+.tile-avatar-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tile-footer {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  background: rgba(17, 17, 16, 0.78);
+  backdrop-filter: blur(4px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
   font-weight: 700;
 }
 
-.jitsi-iframe {
-  width: 100%;
-  height: 220px;
-  border: 1px solid #3c3a37;
-  border-radius: 8px;
-  background: #141312;
+.tile-nick em {
+  color: #9ca3af;
+  font-style: normal;
+  font-size: 11.5px;
+  margin-left: 4px;
+}
+
+.discord-bottom-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 18px;
+  background: #1a1917;
+  border-top: 1px solid #2b2926;
+}
+
+.dock-circle-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: none;
+  background: #2f2c28;
+  color: #ffffff;
+  font-size: 22px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.dock-circle-btn:hover {
+  transform: scale(1.06);
+  background: #3d3934;
+}
+
+.dock-circle-btn.muted {
+  background: #ffffff;
+  color: #111110;
+}
+
+.dock-circle-btn.active {
+  background: #81b64c;
+  color: #1a1917;
+}
+
+.dock-circle-btn.leave {
+  background: #ef4444;
+  color: #ffffff;
+  font-weight: 900;
+}
+
+.dock-circle-btn.leave:hover {
+  background: #dc2626;
 }
 
 /* === ТЕКСТОВИЙ ЧАТ (Telegram) === */
@@ -714,6 +1067,18 @@ const jitsiRoomUrl = computed(() => {
   color: #989795;
 }
 
+.btn-return-voice {
+  margin-left: auto;
+  background: rgba(34, 197, 94, 0.2);
+  border: 1px solid #22c55e;
+  color: #86efac;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .tg-chat-body {
   flex: 1;
   overflow-y: auto;
@@ -743,8 +1108,8 @@ const jitsiRoomUrl = computed(() => {
 }
 
 .tg-msg-ava {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: #312e2b;
   display: flex;
@@ -756,6 +1121,11 @@ const jitsiRoomUrl = computed(() => {
   overflow: hidden;
   cursor: pointer;
   flex-shrink: 0;
+  border: 1px solid #413d38;
+}
+
+.tg-msg-ava:hover {
+  border-color: #81b64c;
 }
 
 .tg-msg-ava img {
@@ -769,7 +1139,7 @@ const jitsiRoomUrl = computed(() => {
   border: 1px solid #3a3733;
   border-radius: 14px 14px 14px 4px;
   padding: 8px 12px 6px;
-  min-width: 110px;
+  min-width: 140px;
 }
 
 .tg-msg-row.own .tg-bubble {
@@ -795,9 +1165,18 @@ const jitsiRoomUrl = computed(() => {
   cursor: pointer;
 }
 
+.tg-author-btn:hover {
+  text-decoration: underline;
+}
+
+.tg-msg-row.own .tg-author-btn {
+  color: #d9f99d;
+}
+
 .tg-elo {
   font-size: 10.5px;
-  color: #989795;
+  color: #cfcdc9;
+  opacity: 0.85;
 }
 
 .tg-del-btn {
@@ -822,7 +1201,8 @@ const jitsiRoomUrl = computed(() => {
 
 .tg-time {
   font-size: 10.5px;
-  color: #a8a29e;
+  color: #d6d3d1;
+  opacity: 0.75;
   text-align: right;
   margin-top: 3px;
 }
@@ -877,8 +1257,9 @@ const jitsiRoomUrl = computed(() => {
     height: auto;
     min-height: calc(100vh - 70px);
   }
-  .tg-chat-panel {
-    height: 70vh;
+  .tg-chat-panel,
+  .discord-voice-stage {
+    height: 72vh;
   }
 }
 </style>
