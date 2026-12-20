@@ -30,6 +30,7 @@ defineProps({
 const emit = defineEmits([
   'open-home',
   'open-forum',
+  'open-chat',
   'open-clubs',
   'open-staff',
   'open-news',
@@ -176,9 +177,9 @@ const menuItems = [
     label: 'Спільнота',
     icon: '💬',
     isForumTrigger: true,
-    action: () => emit('open-forum'),
+    action: () => emit('open-chat'),
     subItems: [
-      { label: 'Форуми шахістів', icon: '💬', action: () => emit('open-forum') },
+      { label: 'Спілкування', icon: '💬', action: () => emit('open-chat') },
       { label: 'Клуби', icon: '🛡️', action: () => emit('open-clubs') },
       { label: 'Керівництво', icon: '👑', action: () => emit('open-staff') },
       { label: 'Таблиці лідерів', icon: '🏅', action: () => emit('open-forum') },
@@ -364,6 +365,7 @@ onUnmounted(() => {
               active:
                 (item.isForumTrigger &&
                   (activePage === 'forum' ||
+                    activePage === 'chat' ||
                     activePage === 'clubs' ||
                     activePage === 'staff' ||
                     activePage === 'news')) ||

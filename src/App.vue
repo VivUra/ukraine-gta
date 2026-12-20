@@ -15,6 +15,7 @@ import SystemRequirements from './components/SystemRequirements.vue'
 import NewsSection from './components/NewsSection.vue'
 import Footer from './components/Footer.vue'
 import Forum from './components/Forum.vue'
+import ChatView from './components/ChatView.vue'
 import ClubsView from './components/ClubsView.vue'
 import StaffView from './components/StaffView.vue'
 import NewsView from './components/NewsView.vue'
@@ -38,6 +39,7 @@ const resolveRouteFromUrl = () => {
     return { page: 'puzzles', nick: '', gameId: params.get('mode') || 'rated' }
   }
   if (path.startsWith('/forum')) return { page: 'forum', nick: '', gameId: '' }
+  if (path.startsWith('/chat')) return { page: 'chat', nick: '', gameId: '' }
   if (path.startsWith('/clubs')) return { page: 'clubs', nick: '', gameId: '' }
   if (path.startsWith('/staff')) return { page: 'staff', nick: '', gameId: '' }
   if (path.startsWith('/news')) return { page: 'news', nick: '', gameId: '' }
@@ -94,29 +96,31 @@ const navigateTo = (page, param = '') => {
     const targetPath =
       page === 'forum'
         ? '/forum'
-        : page === 'clubs'
-          ? '/clubs'
-          : page === 'staff'
-            ? '/staff'
-            : page === 'news'
-              ? '/news'
-              : page === 'rules'
-                ? '/rules'
-                : page === 'fide'
-                  ? '/fide'
-                  : page === 'donate'
-                    ? '/donate'
-                    : page === 'analysis'
-                      ? '/analysis'
-                      : page === 'stats'
-                        ? '/stats'
-                        : page === 'tournaments'
-                          ? '/tournaments'
-                          : page === 'history'
-                            ? '/history'
-                            : page === 'bots'
-                              ? '/play/bots'
-                              : '/'
+        : page === 'chat'
+          ? '/chat'
+          : page === 'clubs'
+            ? '/clubs'
+            : page === 'staff'
+              ? '/staff'
+              : page === 'news'
+                ? '/news'
+                : page === 'rules'
+                  ? '/rules'
+                  : page === 'fide'
+                    ? '/fide'
+                    : page === 'donate'
+                      ? '/donate'
+                      : page === 'analysis'
+                        ? '/analysis'
+                        : page === 'stats'
+                          ? '/stats'
+                          : page === 'tournaments'
+                            ? '/tournaments'
+                            : page === 'history'
+                              ? '/history'
+                              : page === 'bots'
+                                ? '/play/bots'
+                                : '/'
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath)
     }
@@ -199,6 +203,7 @@ onUnmounted(() => {
       :active-page="currentPage"
       @open-home="navigateTo('home')"
       @open-forum="navigateTo('forum')"
+      @open-chat="navigateTo('chat')"
       @open-clubs="navigateTo('clubs')"
       @open-staff="navigateTo('staff')"
       @open-news="navigateTo('news')"
@@ -290,6 +295,11 @@ onUnmounted(() => {
         <Forum @open-home="navigateTo('home')" />
       </main>
 
+      <!-- Спілкування (/chat) -->
+      <main v-else-if="currentPage === 'chat'" class="app-main">
+        <ChatView @open-profile="(nick) => navigateTo('profile', nick)" />
+      </main>
+
       <!-- Шахові клуби (/clubs) -->
       <main v-else-if="currentPage === 'clubs'" class="app-main">
         <ClubsView @open-profile="(nick) => navigateTo('profile', nick)" />
@@ -348,7 +358,7 @@ onUnmounted(() => {
       </main>
 
       <Footer
-        v-if="currentPage !== 'bots' && currentPage !== 'online' && currentPage !== 'puzzles' && currentPage !== 'history'"
+        v-if="currentPage !== 'bots' && currentPage !== 'online' && currentPage !== 'puzzles' && currentPage !== 'history' && currentPage !== 'chat'"
         @open-home="navigateTo('home')"
         @open-forum="navigateTo('forum')"
         @start-game="navigateTo('online')"
