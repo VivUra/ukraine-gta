@@ -10,6 +10,8 @@ import {
   limit,
   onSnapshot,
   setDoc,
+  where,
+  getDocs,
   serverTimestamp
 } from 'firebase/firestore'
 import { db } from '../firebase.js'
@@ -22,27 +24,87 @@ const emit = defineEmits(['open-profile'])
 const messages = ref([])
 const newMessage = ref('')
 const isSending = ref(false)
-const messagesEndRef = ref(null)
 const chatBodyRef = ref(null)
 
-// === ГОЛОСОВИЙ КАНАЛ (Discord-стиль + Jitsi Meet для реального аудіо/відео) ===
+// === ВЛАСНИЙ ГОЛОСОВИЙ/ВІДЕО КАНАЛ (Discord-стиль на чистому WebRTC) ===
 const voiceMembers = ref([])
 const inVoiceChannel = ref(false)
 const activeMainView = ref('chat')
 const micMuted = ref(false)
 const camEnabled = ref(false)
+const remoteStreams = ref({}) // { [peerId]: MediaStream }
+
+let localStream = null
+const peerConnections = {} // { [peerId]: RTCPeerConnection }
+const videoElements = {} // { [peerId]: HTMLVideoElement }
+const audioElements = {} // { [peerId]: HTMLAudioElement }
+
+const RTC_CONFIG = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ]
+}
 
 const canModerate = computed(() => canAccessModeration(currentUser.value))
 const myNickname = computed(() => currentUser.value?.nickname || '')
+const myPeerId = computed(() => currentUser.value?.id || currentUser.value?.nickname || '')
 
 let unsubMessages = null
 let unsubVoice = null
+let unsubSignals = null
 
 const scrollToBottom = async () => {
   await nextTick()
   if (chatBodyRef.value) {
     chatBodyRef.value.scrollTop = chatBodyRef.value.scrollHeight
   }
+}
+
+// === ПРИВ'ЯЗКА <video> ТА <audio> ЕЛЕМЕНТІВ ===
+const setVideoRef = (peerId, el) => {
+  if (!el) {
+    delete videoElements[peerId]
+    return
+  }
+  videoElements[peerId] = el
+  const stream = peerId === myPeerId.value ? localStream : remoteStreams.value[peerId]
+  if (stream && el.srcObject !== stream) {
+    el.srcObject = stream
+    el.play().catch(() => {})
+  }
+}
+
+const setAudioRef = (peerId, el) => {
+  if (!el) {
+    delete audioElements[peerId]
+    return
+  }
+  audioElements[peerId] = el
+  const stream = remoteStreams.value[peerId]
+  if (stream && el.srcObject !== stream) {
+    el.srcObject = stream
+    el.play().catch(() => {})
+  }
+}
+
+const refreshMediaElements = async () => {
+  await nextTick()
+  if (myPeerId.value && videoElements[myPeerId.value] && localStream) {
+    videoElements[myPeerId.value].srcObject = localStream
+    videoElements[myPeerId.value].play().catch(() => {})
+  }
+  Object.keys(remoteStreams.value).forEach((pid) => {
+    const stream = remoteStreams.value[pid]
+    if (videoElements[pid] && videoElements[pid].srcObject !== stream) {
+      videoElements[pid].srcObject = stream
+      videoElements[pid].play().catch(() => {})
+    }
+    if (audioElements[pid] && audioElements[pid].srcObject !== stream) {
+      audioElements[pid].srcObject = stream
+      audioElements[pid].play().catch(() => {})
+    }
+  })
 }
 
 onMounted(() => {
@@ -61,20 +123,40 @@ onMounted(() => {
 
   unsubVoice = onSnapshot(collection(db, 'chess_voice_channel'), (snap) => {
     const now = Date.now()
-    voiceMembers.value = snap.docs
+    const list = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((m) => !m.updatedAtMs || now - m.updatedAtMs < 1000 * 60 * 60 * 4)
+
+    voiceMembers.value = list
+
+    // Якщо ми в каналі — видаляємо з'єднання тих, хто вийшов
+    if (inVoiceChannel.value) {
+      const activeIds = new Set(list.map((m) => m.id))
+      Object.keys(peerConnections).forEach((pid) => {
+        if (!activeIds.has(pid)) {
+          closePeerConnection(pid)
+        }
+      })
+      // Якщо з'явився новий учасник, ініціюємо WebRTC (щоб не було дублю, дзвонить той, у кого менший ID)
+      list.forEach((m) => {
+        if (m.id !== myPeerId.value && !peerConnections[m.id] && myPeerId.value < m.id) {
+          createPeerConnection(m.id, true)
+        }
+      })
+    }
   })
 })
 
 onUnmounted(() => {
   if (unsubMessages) unsubMessages()
   if (unsubVoice) unsubVoice()
+  if (unsubSignals) unsubSignals()
   if (inVoiceChannel.value) {
     leaveVoiceChannel()
   }
 })
 
+// === ТЕКСТОВИЙ ЧАТ ===
 const handleSendMessage = async () => {
   if (!currentUser.value) {
     window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
@@ -96,7 +178,7 @@ const handleSendMessage = async () => {
     })
     scrollToBottom()
   } catch (err) {
-    console.error('Помилка відправки повідомлення:', err)
+    console.error('Помилка відправки:', err)
     newMessage.value = text
   } finally {
     isSending.value = false
@@ -108,7 +190,7 @@ const handleDeleteMessage = async (msg) => {
   try {
     await deleteDoc(doc(db, 'chess_chat_messages', msg.id))
   } catch (err) {
-    console.error('Помилка видалення повідомлення:', err)
+    console.error('Помилка видалення:', err)
   }
 }
 
@@ -120,11 +202,134 @@ const formatTime = (ms) => {
   })
 }
 
-// === ГОЛОСОВИЙ ТА ВІДЕО КАНАЛ ===
+// === WEBRTC ЛОГІКА (ВЛАСНИЙ ГОЛОС І ВІДЕО БЕЗ СТОРОННІХ ДОДАТКІВ) ===
+const sendSignal = async (toPeerId, type, payload) => {
+  if (!myPeerId.value || !toPeerId) return
+  await addDoc(collection(db, 'chess_voice_signals'), {
+    from: myPeerId.value,
+    to: toPeerId,
+    type,
+    payload: JSON.stringify(payload),
+    createdAtMs: Date.now()
+  })
+}
+
+const closePeerConnection = (peerId) => {
+  if (peerConnections[peerId]) {
+    peerConnections[peerId].close()
+    delete peerConnections[peerId]
+  }
+  const copy = { ...remoteStreams.value }
+  delete copy[peerId]
+  remoteStreams.value = copy
+}
+
+const createPeerConnection = async (peerId, isInitiator = false) => {
+  if (peerConnections[peerId]) return peerConnections[peerId]
+
+  const pc = new RTCPeerConnection(RTC_CONFIG)
+  peerConnections[peerId] = pc
+
+  // Додаємо свої аудіо/відео треки до з'єднання
+  if (localStream) {
+    localStream.getTracks().forEach((track) => {
+      pc.addTrack(track, localStream)
+    })
+  }
+
+  // Отримуємо аудіо/відео від іншого гравця
+  pc.ontrack = (event) => {
+    const [stream] = event.streams
+    if (stream) {
+      remoteStreams.value = {
+        ...remoteStreams.value,
+        [peerId]: stream
+      }
+      refreshMediaElements()
+    }
+  }
+
+  // Надсилаємо ICE-кандидати через Firestore
+  pc.onicecandidate = (event) => {
+    if (event.candidate) {
+      sendSignal(peerId, 'candidate', event.candidate.toJSON())
+    }
+  }
+
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+      closePeerConnection(peerId)
+    }
+  }
+
+  if (isInitiator) {
+    const offer = await pc.createOffer()
+    await pc.setLocalDescription(offer)
+    await sendSignal(peerId, 'offer', offer)
+  }
+
+  return pc
+}
+
+const startSignalListener = () => {
+  if (unsubSignals) unsubSignals()
+  const qSig = query(
+    collection(db, 'chess_voice_signals'),
+    where('to', '==', myPeerId.value)
+  )
+  unsubSignals = onSnapshot(qSig, async (snap) => {
+    for (const change of snap.docChanges()) {
+      if (change.type !== 'added') continue
+      const data = change.doc.data()
+      const from = data.from
+      const type = data.type
+      const payload = JSON.parse(data.payload || '{}')
+
+      // Видаляємо оброблений сигнал, щоб база не засмічувалась
+      deleteDoc(change.doc.ref).catch(() => {})
+
+      if (!inVoiceChannel.value || from === myPeerId.value) continue
+
+      try {
+        if (type === 'offer') {
+          const pc = await createPeerConnection(from, false)
+          await pc.setRemoteDescription(new RTCSessionDescription(payload))
+          const answer = await pc.createAnswer()
+          await pc.setLocalDescription(answer)
+          await sendSignal(from, 'answer', answer)
+        } else if (type === 'answer') {
+          const pc = peerConnections[from]
+          if (pc && pc.signalingState === 'have-local-offer') {
+            await pc.setRemoteDescription(new RTCSessionDescription(payload))
+          }
+        } else if (type === 'candidate') {
+          const pc = peerConnections[from]
+          if (pc && payload) {
+            await pc.addIceCandidate(new RTCIceCandidate(payload))
+          }
+        }
+      } catch (err) {
+        console.warn('WebRTC signal error:', err)
+      }
+    }
+  })
+}
+
+const renegotiateAllPeers = async () => {
+  for (const [peerId, pc] of Object.entries(peerConnections)) {
+    try {
+      const offer = await pc.createOffer()
+      await pc.setLocalDescription(offer)
+      await sendSignal(peerId, 'offer', offer)
+    } catch (err) {
+      console.warn('Renegotiation error:', err)
+    }
+  }
+}
+
 const syncVoiceState = async () => {
   if (!currentUser.value) return
-  const docId = currentUser.value.id || currentUser.value.nickname
-  await setDoc(doc(db, 'chess_voice_channel', docId), {
+  await setDoc(doc(db, 'chess_voice_channel', myPeerId.value), {
     nickname: currentUser.value.nickname,
     avatarUrl: currentUser.value.avatarUrl || '',
     micMuted: micMuted.value,
@@ -138,11 +343,30 @@ const joinVoiceChannel = async () => {
     window.dispatchEvent(new CustomEvent('open-chess-auth', { detail: { tab: 'login' } }))
     return
   }
+
   inVoiceChannel.value = true
   activeMainView.value = 'voice'
   micMuted.value = false
   camEnabled.value = false
+
+  // Запитуємо мікрофон
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+  } catch (err) {
+    console.warn('Немає доступу до мікрофона:', err)
+    localStream = new MediaStream()
+    micMuted.value = true
+  }
+
+  startSignalListener()
   await syncVoiceState()
+
+  // Підключаємось до всіх, хто вже сидить у каналі
+  voiceMembers.value.forEach((m) => {
+    if (m.id !== myPeerId.value && myPeerId.value < m.id) {
+      createPeerConnection(m.id, true)
+    }
+  })
 }
 
 const leaveVoiceChannel = async () => {
@@ -151,33 +375,93 @@ const leaveVoiceChannel = async () => {
   micMuted.value = false
   camEnabled.value = false
 
-  if (currentUser.value) {
-    const docId = currentUser.value.id || currentUser.value.nickname
+  if (unsubSignals) {
+    unsubSignals()
+    unsubSignals = null
+  }
+
+  Object.keys(peerConnections).forEach((pid) => closePeerConnection(pid))
+
+  if (localStream) {
+    localStream.getTracks().forEach((t) => t.stop())
+    localStream = null
+  }
+
+  if (myPeerId.value) {
     try {
-      await deleteDoc(doc(db, 'chess_voice_channel', docId))
+      await deleteDoc(doc(db, 'chess_voice_channel', myPeerId.value))
+      const oldSigs = await getDocs(
+        query(collection(db, 'chess_voice_signals'), where('from', '==', myPeerId.value))
+      )
+      oldSigs.forEach((d) => deleteDoc(d.ref).catch(() => {}))
     } catch (err) {
       console.error(err)
     }
   }
 }
 
-const switchToView = (view) => {
+const toggleMic = async () => {
+  micMuted.value = !micMuted.value
+  if (localStream) {
+    localStream.getAudioTracks().forEach((track) => {
+      track.enabled = !micMuted.value
+    })
+  }
+  await syncVoiceState()
+}
+
+const toggleCamera = async () => {
+  if (!inVoiceChannel.value) return
+
+  if (camEnabled.value) {
+    camEnabled.value = false
+    if (localStream) {
+      localStream.getVideoTracks().forEach((track) => {
+        track.stop()
+        localStream.removeTrack(track)
+        Object.values(peerConnections).forEach((pc) => {
+          const sender = pc.getSenders().find((s) => s.track === track)
+          if (sender) pc.removeTrack(sender)
+        })
+      })
+    }
+    await renegotiateAllPeers()
+  } else {
+    try {
+      const videoStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+      const videoTrack = videoStream.getVideoTracks()[0]
+      if (!localStream) localStream = new MediaStream()
+      localStream.addTrack(videoTrack)
+
+      // Передаємо нову камеру всім уже підключеним учасникам
+      Object.values(peerConnections).forEach((pc) => {
+        pc.addTrack(videoTrack, localStream)
+      })
+
+      camEnabled.value = true
+      await refreshMediaElements()
+      await renegotiateAllPeers()
+    } catch (err) {
+      alert('Не вдалося увімкнути камеру. Перевірте дозволи браузера.')
+      camEnabled.value = false
+    }
+  }
+  await syncVoiceState()
+}
+
+const switchToView = async (view) => {
   activeMainView.value = view
-  if (view === 'chat') {
+  if (view === 'voice') {
+    await refreshMediaElements()
+  } else {
     scrollToBottom()
   }
 }
-
-// Реальна WebRTC-кімната Jitsi Meet (аудіо + відео між усіма учасниками)
-const jitsiRoomUrl = computed(() => {
-  const displayName = encodeURIComponent(currentUser.value?.nickname || 'Гравець Chess.ua')
-  return `https://meet.jit.si/ChessUA_MainVoiceRoom#userInfo.displayName="${displayName}"&config.prejoinPageEnabled=false&config.startWithAudioMuted=false&config.startWithVideoMuted=true&config.disableDeepLinking=true`
-})
 </script>
 
 <template>
   <div class="chat-layout">
-    <!-- ЛІВА ПАНЕЛЬ: СПИСОК КАНАЛІВ (СТИЛЬ DISCORD) -->
+    <!-- ЛІВА ПАНЕЛЬ КАНАЛІВ -->
     <aside class="voice-sidebar">
       <div class="voice-panel-header">
         <span class="voice-badge">♟️</span>
@@ -225,6 +509,11 @@ const jitsiRoomUrl = computed(() => {
               <span v-else>{{ m.nickname?.charAt(0).toUpperCase() }}</span>
             </div>
             <span class="vm-nick">{{ m.nickname }}</span>
+            <div class="vm-icons">
+              <span v-if="m.camEnabled">📹</span>
+              <span v-if="m.micMuted">🔇</span>
+              <span v-else>🎙️</span>
+            </div>
           </div>
         </div>
 
@@ -238,7 +527,7 @@ const jitsiRoomUrl = computed(() => {
         </button>
       </div>
 
-      <!-- Нижня панель стану підключення -->
+      <!-- Нижній міні-статус (як у Discord) -->
       <div v-if="inVoiceChannel" class="discord-mini-status">
         <div class="dms-top" @click="switchToView('voice')">
           <div class="dms-info">
@@ -254,10 +543,21 @@ const jitsiRoomUrl = computed(() => {
             ✕
           </button>
         </div>
+        <div class="dms-controls">
+          <button type="button" class="dms-btn" :class="{ off: micMuted }" @click="toggleMic">
+            {{ micMuted ? '🔇' : '🎙️' }}
+          </button>
+          <button type="button" class="dms-btn" :class="{ on: camEnabled }" @click="toggleCamera">
+            {{ camEnabled ? '📹' : '📷' }}
+          </button>
+          <button type="button" class="dms-btn" title="На весь екран" @click="switchToView('voice')">
+            ⛶
+          </button>
+        </div>
       </div>
     </aside>
 
-    <!-- ПРАВА ЧАСТИНА: DISCORD ГОЛОСОВА КІМНАТА (РЕАЛЬНИЙ АУДІО/ВІДЕО ЗВ'ЯЗОК) -->
+    <!-- ПРАВА ЧАСТИНА: ВЛАСНА DISCORD ГОЛОСОВА КІМНАТА -->
     <section
       v-show="activeMainView === 'voice' && inVoiceChannel"
       class="discord-voice-stage"
@@ -268,35 +568,96 @@ const jitsiRoomUrl = computed(() => {
           <h2>Загальний голос</h2>
           <span class="dsh-pill">{{ voiceMembers.length }} у каналі</span>
         </div>
-        <div class="dsh-actions">
-          <button
-            type="button"
-            class="btn-back-to-chat"
-            @click="switchToView('chat')"
-          >
-            💬 Відкрити чат
-          </button>
-          <button
-            type="button"
-            class="btn-leave-header"
-            @click="leaveVoiceChannel"
-          >
-            ✕ Вийти з каналу
-          </button>
+        <button type="button" class="btn-back-to-chat" @click="switchToView('chat')">
+          💬 Відкрити чат
+        </button>
+      </div>
+
+      <div class="discord-tiles-grid">
+        <div
+          v-for="m in voiceMembers"
+          :key="m.id"
+          class="discord-tile"
+          :class="{ speaking: !m.micMuted }"
+          @click="emit('open-profile', m.nickname)"
+        >
+          <!-- Прихований аудіотег для голосу інших учасників -->
+          <audio
+            v-if="m.id !== myPeerId"
+            :ref="(el) => setAudioRef(m.id, el)"
+            autoplay
+            playsinline
+          ></audio>
+
+          <!-- Відео (власна камера або камера іншого гравця) -->
+          <video
+            v-if="m.camEnabled"
+            :ref="(el) => setVideoRef(m.id, el)"
+            autoplay
+            playsinline
+            :muted="m.id === myPeerId"
+            class="tile-video"
+            :class="{ mirrored: m.id === myPeerId }"
+          ></video>
+
+          <!-- Аватарка, коли камера вимкнена -->
+          <div v-else class="tile-avatar-circle">
+            <img v-if="m.avatarUrl" :src="m.avatarUrl" :alt="m.nickname" />
+            <span v-else>{{ m.nickname?.charAt(0).toUpperCase() || '?' }}</span>
+          </div>
+
+          <div class="tile-footer">
+            <span class="tile-nick">
+              {{ m.nickname }}
+              <em v-if="m.id === myPeerId">(Ви)</em>
+            </span>
+            <span class="tile-state-icons">
+              <span v-if="m.camEnabled">📹</span>
+              <span v-if="m.micMuted">🔇</span>
+              <span v-else>🎙️</span>
+            </span>
+          </div>
         </div>
       </div>
 
-      <!-- Реальна кімната Jitsi Meet (передає звук і відео між усіма гравцями) -->
-      <iframe
-        v-if="inVoiceChannel"
-        :src="jitsiRoomUrl"
-        allow="camera; microphone; fullscreen; display-capture; autoplay"
-        class="jitsi-full-iframe"
-      ></iframe>
+      <!-- Кругла нижня панель керування як у Discord -->
+      <div class="discord-bottom-dock">
+        <button
+          type="button"
+          class="dock-circle-btn"
+          :class="{ muted: micMuted }"
+          :title="micMuted ? 'Увімкнути мікрофон' : 'Вимкнути мікрофон'"
+          @click="toggleMic"
+        >
+          <span>{{ micMuted ? '🔇' : '🎙️' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-circle-btn"
+          :class="{ active: camEnabled }"
+          :title="camEnabled ? 'Вимкнути камеру' : 'Увімкнути камеру'"
+          @click="toggleCamera"
+        >
+          <span>{{ camEnabled ? '📹' : '📷' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-circle-btn leave"
+          title="Залишити голосовий канал"
+          @click="leaveVoiceChannel"
+        >
+          <span>✕</span>
+        </button>
+      </div>
     </section>
 
-    <!-- ПРАВА ЧАСТИНА: ТЕКСТОВИЙ ЧАТ (СТИЛЬ TELEGRAM) -->
-    <section v-show="!(activeMainView === 'voice' && inVoiceChannel)" class="tg-chat-panel">
+    <!-- ПРАВА ЧАСТИНА: ТЕКСТОВИЙ ЧАТ (TELEGRAM) -->
+    <section
+      v-show="!(activeMainView === 'voice' && inVoiceChannel)"
+      class="tg-chat-panel"
+    >
       <div class="tg-chat-header">
         <div class="tg-group-ava">♟️</div>
         <div class="tg-group-info">
@@ -360,7 +721,6 @@ const jitsiRoomUrl = computed(() => {
             <div class="tg-time">{{ formatTime(msg.createdAtMs) }}</div>
           </div>
         </div>
-        <div ref="messagesEndRef"></div>
       </div>
 
       <form class="tg-input-bar" @submit.prevent="handleSendMessage">
@@ -374,11 +734,7 @@ const jitsiRoomUrl = computed(() => {
           "
           @keydown.enter.exact.prevent="handleSendMessage"
         />
-        <button
-          type="submit"
-          class="tg-send-btn"
-          :disabled="isSending || !newMessage.trim()"
-        >
+        <button type="submit" class="tg-send-btn" :disabled="isSending || !newMessage.trim()">
           ➤
         </button>
       </form>
@@ -588,6 +944,12 @@ const jitsiRoomUrl = computed(() => {
   text-overflow: ellipsis;
 }
 
+.vm-icons {
+  display: flex;
+  gap: 3px;
+  font-size: 11.5px;
+}
+
 .btn-voice-join {
   width: 100%;
   background: #81b64c;
@@ -606,6 +968,9 @@ const jitsiRoomUrl = computed(() => {
   border: 1px solid #2e2b27;
   border-radius: 10px;
   padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .dms-top {
@@ -636,10 +1001,36 @@ const jitsiRoomUrl = computed(() => {
   color: #ffffff;
   border: none;
   border-radius: 6px;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   font-weight: 900;
   cursor: pointer;
+}
+
+.dms-controls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.dms-btn {
+  background: #2b2926;
+  border: 1px solid #3c3a37;
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.dms-btn.off {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: #ef4444;
+}
+
+.dms-btn.on {
+  background: rgba(129, 182, 76, 0.25);
+  border-color: #81b64c;
 }
 
 /* === DISCORD ГОЛОСОВА КІМНАТА === */
@@ -659,7 +1050,6 @@ const jitsiRoomUrl = computed(() => {
   padding: 12px 18px;
   background: #1a1917;
   border-bottom: 1px solid #2b2926;
-  gap: 10px;
 }
 
 .dsh-left {
@@ -687,11 +1077,6 @@ const jitsiRoomUrl = computed(() => {
   border-radius: 999px;
 }
 
-.dsh-actions {
-  display: flex;
-  gap: 8px;
-}
-
 .btn-back-to-chat {
   background: #2b2926;
   border: 1px solid #413d38;
@@ -703,23 +1088,139 @@ const jitsiRoomUrl = computed(() => {
   cursor: pointer;
 }
 
-.btn-leave-header {
-  background: #ef4444;
-  border: none;
-  color: #ffffff;
-  border-radius: 8px;
-  padding: 7px 12px;
-  font-size: 12.5px;
-  font-weight: 800;
+.discord-tiles-grid {
+  flex: 1;
+  padding: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  align-content: center;
+  justify-items: center;
+  overflow-y: auto;
+}
+
+.discord-tile {
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 16 / 10;
+  background: #211f1c;
+  border: 2px solid #2e2b27;
+  border-radius: 14px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
   cursor: pointer;
 }
 
-.jitsi-full-iframe {
-  flex: 1;
+.discord-tile.speaking {
+  border-color: #22c55e;
+  box-shadow: 0 0 18px rgba(34, 197, 94, 0.25);
+}
+
+.tile-video {
   width: 100%;
   height: 100%;
+  object-fit: cover;
+}
+
+.tile-video.mirrored {
+  transform: scaleX(-1);
+}
+
+.tile-avatar-circle {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: #312e2b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 38px;
+  font-weight: 900;
+  color: #81b64c;
+  overflow: hidden;
+  border: 3px solid #3c3a37;
+}
+
+.tile-avatar-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tile-footer {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  background: rgba(17, 17, 16, 0.78);
+  backdrop-filter: blur(4px);
+  padding: 5px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tile-nick em {
+  color: #9ca3af;
+  font-style: normal;
+  font-size: 11.5px;
+  margin-left: 4px;
+}
+
+.discord-bottom-dock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 18px;
+  background: #1a1917;
+  border-top: 1px solid #2b2926;
+}
+
+.dock-circle-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
   border: none;
-  background: #111110;
+  background: #2f2c28;
+  color: #ffffff;
+  font-size: 22px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.dock-circle-btn:hover {
+  transform: scale(1.06);
+  background: #3d3934;
+}
+
+.dock-circle-btn.muted {
+  background: #ffffff;
+  color: #111110;
+}
+
+.dock-circle-btn.active {
+  background: #81b64c;
+  color: #1a1917;
+}
+
+.dock-circle-btn.leave {
+  background: #ef4444;
+  color: #ffffff;
+  font-weight: 900;
+}
+
+.dock-circle-btn.leave:hover {
+  background: #dc2626;
 }
 
 /* === ТЕКСТОВИЙ ЧАТ (Telegram) === */
@@ -821,10 +1322,6 @@ const jitsiRoomUrl = computed(() => {
   cursor: pointer;
   flex-shrink: 0;
   border: 1px solid #413d38;
-}
-
-.tg-msg-ava:hover {
-  border-color: #81b64c;
 }
 
 .tg-msg-ava img {
