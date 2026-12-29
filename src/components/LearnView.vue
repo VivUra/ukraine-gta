@@ -500,6 +500,7 @@ const starOverlayStyle = (sq) => {
           ref="boardWidgetRef"
           :fen="currentFen"
           orientation="w"
+          :free-mode="true"
           :interactive="!stageCompletedModal && !pendingPromotion"
           allowed-color="w"
           :last-move="lastMove ? [lastMove.from, lastMove.to] : []"
@@ -614,7 +615,6 @@ const starOverlayStyle = (sq) => {
     </aside>
   </div>
 </template>
-
 <style scoped>
 .learn-wrap {
   display: grid;
