@@ -18,14 +18,14 @@ watch(
   }
 )
 
-// Обраний матеріал для детального перегляду
 const selectedItem = ref(null)
 const currentStep = ref(0)
 
-// Юнікод-фігури для легкої інтерактивної дошки
-const PIECE_MAP = {
-  K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙',
-  k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟'
+// Чіткі SVG-фігури (стиль cburnett / Lichess)
+const getPieceImg = (piece) => {
+  const color = piece === piece.toUpperCase() ? 'w' : 'b'
+  const type = piece.toUpperCase()
+  return `https://lichess1.org/assets/_Q6w6Y9/piece/cburnett/${color}${type}.svg`
 }
 
 // Парсер FEN-рядка у масив 8x8
@@ -60,6 +60,8 @@ const activeStepNote = computed(() => {
   const step = selectedItem.value.steps?.[currentStep.value]
   return step?.note || selectedItem.value.description
 })
+
+const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 
 const openItem = (item) => {
   selectedItem.value = item
@@ -116,7 +118,7 @@ const lessonsList = [
     steps: [
       {
         fen: 'r1bqk2r/pppp1ppp/2n2n2/4N3/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq - 0 5',
-        note: 'Конь — ідеальна фігура для вилки, оскільки він атакує 8 клітинок і його не можна заблокувати.'
+        note: 'Кінь — ідеальна фігура для вилки, оскільки він атакує до 8 клітинок і його не можна заблокувати.'
       },
       {
         fen: 'r1bqk2r/pppp1Npp/2n2n2/8/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 0 5',
@@ -240,7 +242,7 @@ const endgamesList = [
     steps: [
       {
         fen: '3K4/3P1k2/8/8/8/8/1r6/4R3 w - - 0 1',
-        note: 'Відріжте короля суперника турою по вертикалі (Rf1/Re1) і виведіть свого короля вперед.'
+        note: 'Відріжте короля суперника турою по вертикалі (Re1) і виведіть свого короля вперед.'
       },
       {
         fen: '3K4/3P1k2/8/8/4R3/8/1r6/8 w - - 1 2',
@@ -324,14 +326,14 @@ const currentList = computed(() => {
       </button>
     </div>
 
-    <!-- Детальний перегляд з інтерактивною дошкою -->
+    <!-- Детальний перегляд з дошкою -->
     <div v-if="selectedItem" class="lesson-viewer">
       <button type="button" class="btn-back" @click="closeItem">
         ← Назад до списку
       </button>
 
       <div class="viewer-grid">
-        <!-- Дошка 8x8 -->
+        <!-- Ідеально квадратна дошка 8x8 з SVG-фігурами -->
         <div class="mini-board-wrap">
           <div class="mini-board">
             <template v-for="(row, rIdx) in activeBoard" :key="rIdx">
@@ -341,13 +343,15 @@ const currentList = computed(() => {
                 class="sq"
                 :class="(rIdx + cIdx) % 2 === 0 ? 'light' : 'dark'"
               >
-                <span
+                <span v-if="cIdx === 0" class="coord-rank">{{ 8 - rIdx }}</span>
+                <span v-if="rIdx === 7" class="coord-file">{{ files[cIdx] }}</span>
+                <img
                   v-if="piece"
-                  class="piece"
-                  :class="piece === piece.toUpperCase() ? 'white-p' : 'black-p'"
-                >
-                  {{ PIECE_MAP[piece] }}
-                </span>
+                  :src="getPieceImg(piece)"
+                  :alt="piece"
+                  class="piece-img"
+                  draggable="false"
+                />
               </div>
             </template>
           </div>
@@ -632,27 +636,35 @@ const currentList = computed(() => {
 
 .viewer-grid {
   display: grid;
-  grid-template-columns: 360px 1fr;
+  grid-template-columns: minmax(280px, 440px) 1fr;
   gap: 24px;
   align-items: start;
+}
+
+.mini-board-wrap {
+  width: 100%;
+  max-width: 440px;
 }
 
 .mini-board {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
   width: 100%;
   aspect-ratio: 1 / 1;
   border-radius: 8px;
   overflow: hidden;
-  border: 2px solid #3c3a37;
+  border: 3px solid #3c3a37;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
 .sq {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
   user-select: none;
+  overflow: hidden;
 }
 
 .sq.light {
@@ -663,13 +675,42 @@ const currentList = computed(() => {
   background: #769656;
 }
 
-.piece.white-p {
-  color: #ffffff;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+.piece-img {
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
 }
 
-.piece.black-p {
-  color: #1a1917;
+.coord-rank {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.coord-file {
+  position: absolute;
+  bottom: 2px;
+  right: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.sq.light .coord-rank,
+.sq.light .coord-file {
+  color: #769656;
+}
+
+.sq.dark .coord-rank,
+.sq.dark .coord-file {
+  color: #eeeed2;
 }
 
 .viewer-info h2 {
@@ -710,14 +751,15 @@ const currentList = computed(() => {
 .step-nav {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 820px) {
   .viewer-grid {
     grid-template-columns: 1fr;
   }
-  .sq {
-    font-size: 24px;
+  .mini-board-wrap {
+    margin: 0 auto;
   }
 }
 </style>
