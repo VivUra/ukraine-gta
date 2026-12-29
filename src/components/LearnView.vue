@@ -18,635 +18,738 @@ watch(
   }
 )
 
-const selectedItem = ref(null)
-const currentStep = ref(0)
-
-// Чіткі SVG-фігури (стиль cburnett / Lichess)
-const getPieceImg = (piece) => {
-  const color = piece === piece.toUpperCase() ? 'w' : 'b'
-  const type = piece.toUpperCase()
-  return `https://lichess1.org/assets/_Q6w6Y9/piece/cburnett/${color}${type}.svg`
+// === ЗБЕРЕЖЕННЯ ПРОГРЕСУ ===
+const STORAGE_KEY = 'chess_ua_learn_pieces_v1'
+const loadProgress = () => {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+  } catch {
+    return {}
+  }
+}
+const progressMap = ref(loadProgress())
+const saveProgress = () => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(progressMap.value))
+  } catch {}
 }
 
-// Парсер FEN-рядка у масив 8x8
-const parseFen = (fen) => {
-  const boardPart = (fen || '8/8/8/8/8/8/8/8').split(' ')[0]
-  const rows = boardPart.split('/')
-  const grid = []
-  for (let r = 0; r < 8; r++) {
-    const row = []
-    const fenRow = rows[r] || ''
-    for (const ch of fenRow) {
+// === ДАНІ ЕТАПУ «ШАХОВІ ФІГУРИ» ===
+const PIECES_STAGES = [
+  {
+    id: 'rook',
+    number: 1,
+    name: 'Тура',
+    subtitle: 'Рухається прямими лініями',
+    icon: 'wR',
+    levels: [
+      {
+        fen: '8/8/8/8/8/8/8/4R3',
+        stars: ['e7'],
+        text: 'Натисніть на туру й доведіть її до зірки!'
+      },
+      {
+        fen: '8/8/8/8/3R4/8/8/8',
+        stars: ['d6', 'g4', 'b4', 'g1'],
+        text: 'Чим менше ходів ви зробите, тим більше очок ви отримаєте!'
+      },
+      {
+        fen: '8/8/8/8/8/8/8/R6R',
+        stars: ['a7', 'a5', 'h7', 'h5', 'd7', 'd5'],
+        text: 'Використовуйте дві тури, аби прискорити процес!'
+      },
+      {
+        fen: '8/8/8/8/6R1/8/8/R7',
+        stars: ['a5', 'c7', 'c4', 'e6', 'e2', 'g7'],
+        text: 'Використовуйте дві тури, аби прискорити процес!'
+      }
+    ]
+  },
+  {
+    id: 'bishop',
+    number: 2,
+    name: 'Слон',
+    subtitle: 'Переміщається діагоналями',
+    icon: 'wB',
+    levels: [
+      {
+        fen: '8/8/8/8/8/8/1B6/8',
+        stars: ['d4', 'c5', 'a7', 'f2', 'g1'],
+        text: 'Чим менше ходів ви зробите, тим більше очок ви отримаєте!'
+      },
+      {
+        fen: '8/8/8/8/8/4B3/8/8',
+        stars: ['b6', 'e3', 'h6', 'a1', 'c1'],
+        text: 'Зберіть усі зірки!'
+      },
+      {
+        fen: '8/8/8/8/8/8/2B5/8',
+        stars: ['b3', 'd3', 'c4', 'b1', 'e1'],
+        text: 'Зберіть усі зірки!'
+      },
+      {
+        fen: '8/8/8/8/8/3B4/8/2B5',
+        stars: ['c5', 'e5', 'e3', 'c3', 'f6', 'g7', 'b2', 'd2'],
+        text: 'Поля білого кольору контролює один слон, поля чорного кольору — інший. Вам потрібні обидва!'
+      }
+    ]
+  },
+  {
+    id: 'queen',
+    number: 3,
+    name: 'Ферзь',
+    subtitle: 'Ферзь = тура + слон',
+    icon: 'wQ',
+    levels: [
+      {
+        fen: '8/8/8/8/8/8/4Q3/8',
+        stars: ['a6', 'e6', 'h6', 'e1'],
+        text: 'Зберіть усі зірки!'
+      },
+      {
+        fen: '8/8/8/8/8/8/8/3Q4',
+        stars: ['a4', 'd7', 'h4', 'e1'],
+        text: 'Зберіть усі зірки!'
+      },
+      {
+        fen: '8/8/8/8/8/8/8/7Q',
+        stars: ['a1', 'a8', 'h8', 'd5', 'b3'],
+        text: 'Зберіть усі зірки!'
+      },
+      {
+        fen: '8/8/8/8/8/8/8/3Q4',
+        stars: ['g7', 'h7', 'h4', 'b5', 'c2', 'g2'],
+        text: 'Зберіть усі зірки!'
+      }
+    ]
+  },
+  {
+    id: 'king',
+    number: 4,
+    name: 'Король',
+    subtitle: 'Найважливіша фігура',
+    icon: 'wK',
+    levels: [
+      {
+        fen: '8/8/8/8/4K3/8/8/8',
+        stars: ['e5'],
+        text: 'Король ходить на одну клітинку в будь-якому напрямку!'
+      },
+      {
+        fen: '8/8/8/8/8/8/1K6/8',
+        stars: ['c3'],
+        text: 'Дійдіть королем до зірки!'
+      },
+      {
+        fen: '8/8/8/8/3K4/8/8/8',
+        stars: ['e4', 'f5', 'g5', 'g4', 'f3', 'e3'],
+        text: 'Зберіть усі зірки! Не поспішайте.'
+      }
+    ]
+  },
+  {
+    id: 'knight',
+    number: 5,
+    name: 'Кінь',
+    subtitle: 'Він ходить літерою «Г»',
+    icon: 'wN',
+    levels: [
+      {
+        fen: '8/8/8/8/8/8/8/1N6',
+        stars: ['c3', 'd5', 'f4', 'e2', 'g3'],
+        text: 'Зберіть усі зірки!'
+      },
+      {
+        fen: '8/8/8/8/3N4/8/8/8',
+        stars: ['e6', 'c6', 'b5', 'b3', 'c2', 'e2', 'f3', 'f5'],
+        text: 'Кінь може стрибати через перешкоди! Виберіться та зберіть усі зірки!'
+      },
+      {
+        fen: '8/8/8/8/4N3/8/8/8',
+        stars: ['f6', 'g4', 'f2', 'd2', 'c4', 'd6', 'g7'],
+        text: 'Зберіть усі зірки!'
+      }
+    ]
+  },
+  {
+    id: 'pawn',
+    number: 6,
+    name: 'Пішак',
+    subtitle: 'Ходить лише вперед',
+    icon: 'wP',
+    levels: [
+      {
+        fen: '8/8/8/8/8/8/4P3/8',
+        stars: ['e8'],
+        text: 'Пішаки ходять лише на одне поле вперед. Але досягнувши кінця дошки, вони перетворюються на сильну фігуру!'
+      },
+      {
+        fen: '8/8/8/8/8/8/3P4/8',
+        stars: ['d8', 'c6', 'b4', 'e5', 'f7'],
+        text: 'У більшості випадків краще перетворити на ферзя. Але іноді перетворення в коня може бути кориснішим!'
+      },
+      {
+        fen: '8/8/8/8/8/2p5/1P6/8',
+        stars: ['c3', 'b4'],
+        text: 'Пішаки рухаються вперед, але б’ють по діагоналі!'
+      },
+      {
+        fen: '8/8/8/8/8/8/PPP3P1/8',
+        stars: ['a5', 'b5', 'c5', 'g4'],
+        text: 'Використовуйте всіх пішаків! Необов’язково перетворюватись.'
+      },
+      {
+        fen: '8/8/8/8/8/8/2PPP3/8',
+        stars: ['c5', 'd5', 'e5', 'e6'],
+        text: 'Пішак на першому ходу може ходити на два поля вперед! Зберіть усі зірки!'
+      }
+    ]
+  }
+]
+
+const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+const PRAISES = ['Чудово!', 'Так, так, так!', 'Прекрасно!', 'Добре!', 'Успіх.', 'Ви молодці!']
+
+// === СТАН ПОТОЧНОЇ ГРИ ===
+const activeStageId = ref('rook')
+const activeLevelIdx = ref(0)
+const board = ref({}) // { 'e2': 'wR', ... }
+const stars = ref(new Set())
+const selectedSq = ref(null)
+const lastMove = ref(null) // { from, to }
+const movesCount = ref(0)
+const levelFeedback = ref('')
+const stageCompletedModal = ref(false)
+const pendingPromotion = ref(null) // { from, to }
+
+const activeStage = computed(() =>
+  PIECES_STAGES.find((s) => s.id === activeStageId.value) || PIECES_STAGES[0]
+)
+const activeLevel = computed(() =>
+  activeStage.value.levels[activeLevelIdx.value] || activeStage.value.levels[0]
+)
+
+const getPieceImg = (code) =>
+  `https://lichess1.org/assets/_Q6w6Y9/piece/cburnett/${code}.svg`
+
+const sqToCoords = (sq) => ({ f: FILES.indexOf(sq[0]), r: Number(sq[1]) - 1 })
+const coordsToSq = (f, r) => (f >= 0 && f < 8 && r >= 0 && r < 8 ? `${FILES[f]}${r + 1}` : null)
+
+const parseFenToMap = (fen) => {
+  const map = {}
+  const rows = fen.split(' ')[0].split('/')
+  for (let rIdx = 0; rIdx < 8; rIdx++) {
+    let f = 0
+    const rank = 8 - rIdx
+    for (const ch of rows[rIdx] || '') {
       if (/[1-8]/.test(ch)) {
-        for (let i = 0; i < Number(ch); i++) row.push('')
+        f += Number(ch)
       } else {
-        row.push(ch)
+        const color = ch === ch.toUpperCase() ? 'w' : 'b'
+        map[`${FILES[f]}${rank}`] = `${color}${ch.toUpperCase()}`
+        f++
       }
     }
-    while (row.length < 8) row.push('')
-    grid.push(row)
   }
-  return grid
+  return map
 }
 
-const activeBoard = computed(() => {
-  if (!selectedItem.value) return []
-  const step = selectedItem.value.steps?.[currentStep.value]
-  return parseFen(step?.fen || selectedItem.value.fen)
-})
+const loadLevel = (stageId, levelIdx) => {
+  activeStageId.value = stageId
+  activeLevelIdx.value = levelIdx
+  stageCompletedModal.value = false
+  pendingPromotion.value = null
+  levelFeedback.value = ''
+  selectedSq.value = null
+  lastMove.value = null
+  movesCount.value = 0
 
-const activeStepNote = computed(() => {
-  if (!selectedItem.value) return ''
-  const step = selectedItem.value.steps?.[currentStep.value]
-  return step?.note || selectedItem.value.description
-})
-
-const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
-
-const openItem = (item) => {
-  selectedItem.value = item
-  currentStep.value = 0
+  const stage = PIECES_STAGES.find((s) => s.id === stageId)
+  const lvl = stage.levels[levelIdx]
+  board.value = parseFenToMap(lvl.fen)
+  stars.value = new Set(lvl.stars)
 }
 
-const closeItem = () => {
-  selectedItem.value = null
-  currentStep.value = 0
-}
+// Завантажуємо перший рівень одразу
+loadLevel('rook', 0)
 
-const nextStep = () => {
-  if (!selectedItem.value?.steps) return
-  if (currentStep.value < selectedItem.value.steps.length - 1) currentStep.value++
-}
+// === РОЗРАХУНОК ДОЗВОЛЕНИХ ХОДІВ ===
+const getLegalMoves = (fromSq) => {
+  const piece = board.value[fromSq]
+  if (!piece || !piece.startsWith('w')) return []
+  const type = piece[1]
+  const { f, r } = sqToCoords(fromSq)
+  const moves = []
 
-const prevStep = () => {
-  if (currentStep.value > 0) currentStep.value--
-}
-
-// === БАЗА УРОКІВ ===
-const lessonsList = [
-  {
-    id: 'l-basics',
-    level: 'Початківець',
-    badge: 'Основи',
-    title: '3 золоті правила дебюту',
-    duration: '5 хв',
-    description: 'Як правильно розпочинати кожну партію: контроль центру, розвиток фігур та безпека короля.',
-    fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
-    steps: [
-      {
-        fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
-        note: '1. Займайте центр пішаком (e4 або d4). Центральні клітинки e4, d4, e5, d5 дають найбільшу свободу фігурам.'
-      },
-      {
-        fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2',
-        note: '2. Розвивайте легкі фігури (коні та слони). Не ходіть однією й тією ж фігурою двічі без потреби.'
-      },
-      {
-        fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4',
-        note: '3. Забезпечте безпеку короля — зробіть рокіровку якомога швидше та з’єднайте тури.'
+  const pushSlide = (dirs) => {
+    for (const [df, dr] of dirs) {
+      let nf = f + df
+      let nr = r + dr
+      while (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) {
+        const sq = coordsToSq(nf, nr)
+        const target = board.value[sq]
+        if (!target) {
+          moves.push(sq)
+        } else {
+          if (target.startsWith('b')) moves.push(sq)
+          break
+        }
+        nf += df
+        nr += dr
       }
-    ]
-  },
-  {
-    id: 'l-fork',
-    level: 'Базовий',
-    badge: 'Тактика',
-    title: 'Подвійний удар та вилка конем',
-    duration: '7 хв',
-    description: 'Одна з найпоширеніших тактик у шахах, що дозволяє виграти матеріал за один хід.',
-    fen: 'r1bqkb1r/pppp1ppp/2n5/4p3/2B1n3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4',
-    steps: [
-      {
-        fen: 'r1bqk2r/pppp1ppp/2n2n2/4N3/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq - 0 5',
-        note: 'Кінь — ідеальна фігура для вилки, оскільки він атакує до 8 клітинок і його не можна заблокувати.'
-      },
-      {
-        fen: 'r1bqk2r/pppp1Npp/2n2n2/8/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 0 5',
-        note: 'Хід Nxf7! створює вилку одразу на ферзя (d8) та туру (h8). Чорні не можуть врятувати обидві фігури.'
-      }
-    ]
-  },
-  {
-    id: 'l-pin',
-    level: 'Базовий',
-    badge: 'Тактика',
-    title: 'Зв’язка та рентген',
-    duration: '6 хв',
-    description: 'Як скувати фігури суперника та використати їхню нерухомість для вирішальної атаки.',
-    fen: 'r1bqkb1r/ppp2ppp/2np1n2/4p1B1/2B1P3/2NP4/PPP2PPP/R2QK1NR b KQkq - 1 5',
-    steps: [
-      {
-        fen: 'r1bqkb1r/ppp2ppp/2np1n2/4p1B1/2B1P3/2NP4/PPP2PPP/R2QK1NR b KQkq - 1 5',
-        note: 'Слон на g5 зв’язує коня f6 із ферзем на d8. Кінь не може відійти без втрати ферзя.'
-      },
-      {
-        fen: 'r1bqkb1r/ppp2ppp/2np1n2/3Np1B1/2B1P3/3P4/PPP2PPP/R2QK1NR b KQkq - 2 5',
-        note: 'Посилюйте тиск на зв’язану фігуру іншими фігурами (наприклад, Nd5), поки вона не впаде.'
-      }
-    ]
+    }
   }
-]
 
-// === БАЗА ДЕБЮТІВ ===
-const openingsList = [
-  {
-    id: 'o-italian',
-    eco: 'C50',
-    badge: 'Відкритий дебют',
-    title: 'Італійська партія',
-    moves: '1. e4 e5 2. Nf3 Nc6 3. Bc4',
-    description: 'Класичний дебют із швидким розвитком і прицілом на слабкий пункт f7.',
-    fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
-    steps: [
-      {
-        fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
-        note: '1. e4 e5 — боротьба за центр.'
-      },
-      {
-        fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
-        note: '2. Nf3 Nc6 — розвиток конів із нападом і захистом пішака e5.'
-      },
-      {
-        fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
-        note: '3. Bc4 — слон виходить на активну діагональ a2-g8 і тисне на f7.'
+  if (type === 'R') {
+    pushSlide([[1, 0], [-1, 0], [0, 1], [0, -1]])
+  } else if (type === 'B') {
+    pushSlide([[1, 1], [1, -1], [-1, 1], [-1, -1]])
+  } else if (type === 'Q') {
+    pushSlide([
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [1, -1], [-1, 1], [-1, -1]
+    ])
+  } else if (type === 'K') {
+    for (let df = -1; df <= 1; df++) {
+      for (let dr = -1; dr <= 1; dr++) {
+        if (df === 0 && dr === 0) continue
+        const sq = coordsToSq(f + df, r + dr)
+        if (sq && (!board.value[sq] || board.value[sq].startsWith('b'))) {
+          moves.push(sq)
+        }
       }
+    }
+  } else if (type === 'N') {
+    const jumps = [
+      [1, 2], [2, 1], [2, -1], [1, -2],
+      [-1, -2], [-2, -1], [-2, 1], [-1, 2]
     ]
-  },
-  {
-    id: 'o-sicilian',
-    eco: 'B20',
-    badge: 'Напіввідкритий дебют',
-    title: 'Сицилійський захист',
-    moves: '1. e4 c5',
-    description: 'Найпопулярніша і найгостріша відповідь чорних на 1. e4, що веде до боротьби за перемогу.',
-    fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
-    steps: [
-      {
-        fen: 'rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
-        note: '1. e4 c5 — чорні асиметрично борються за центр (клітинку d4).'
-      },
-      {
-        fen: 'rnbqkbnr/pp1ppppp/8/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3',
-        note: '2. Nf3 d6 3. d4 — відкритий сицилійський варіант із динамічною грою для обох сторін.'
+    for (const [df, dr] of jumps) {
+      const sq = coordsToSq(f + df, r + dr)
+      if (sq && (!board.value[sq] || board.value[sq].startsWith('b'))) {
+        moves.push(sq)
       }
-    ]
-  },
-  {
-    id: 'o-qg',
-    eco: 'D06',
-    badge: 'Закритий дебют',
-    title: 'Ферзевий гамбіт',
-    moves: '1. d4 d5 2. c4',
-    description: 'Солідна стратегічна побудова, де білі пропонують пішака c4 за повний контроль над центром.',
-    fen: 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2',
-    steps: [
-      {
-        fen: 'rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2',
-        note: '1. d4 d5 — міцний центр.'
-      },
-      {
-        fen: 'rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2',
-        note: '2. c4 — білі атакують центрального пішака d5. Якщо чорні приймуть жертву (dxc4), білі легко відіграють пішака.'
+    }
+  } else if (type === 'P') {
+    // 1 клітинка вперед
+    const oneUp = coordsToSq(f, r + 1)
+    if (oneUp && !board.value[oneUp]) {
+      moves.push(oneUp)
+      // 2 клітинки вперед з 2-ї горизонталі
+      if (r === 1) {
+        const twoUp = coordsToSq(f, r + 2)
+        if (twoUp && !board.value[twoUp]) moves.push(twoUp)
       }
-    ]
+    }
+    // Взяття по діагоналі
+    for (const df of [-1, 1]) {
+      const capSq = coordsToSq(f + df, r + 1)
+      if (capSq && (board.value[capSq]?.startsWith('b') || stars.value.has(capSq))) {
+        moves.push(capSq)
+      }
+    }
   }
-]
 
-// === БАЗА ЕНДШПІЛІВ ===
-const endgamesList = [
-  {
-    id: 'e-opposition',
-    difficulty: 'Базовий',
-    badge: 'Пішаковий',
-    title: 'Опозиція в пішаковому ендшпілі',
-    description: 'Фундаментальний прийом, що дозволяє провести пішака в ферзі або врятувати нічию.',
-    fen: '4k3/8/4K3/4P3/8/8/8/8 w - - 0 1',
-    steps: [
-      {
-        fen: '4k3/8/4K3/4P3/8/8/8/8 w - - 0 1',
-        note: 'Король попереду пішака на 6-й горизонталі (e6) — це виграна позиція незалежно від чийого ходу.'
-      },
-      {
-        fen: '3k4/8/4K3/4P3/8/8/8/8 w - - 1 2',
-        note: 'Тримайте опозицію навпроти короля суперника, щоб не пропустити його на поле перетворення.'
-      }
-    ]
-  },
-  {
-    id: 'e-lucena',
-    difficulty: 'Середній',
-    badge: 'Туровий',
-    title: 'Позиція Лусени (будівництво мосту)',
-    description: 'Головний виграшний метод у туровому ендшпілі з прохідним пішаком на 7-й горизонталі.',
-    fen: '3K4/3P1k2/8/8/8/8/1r6/4R3 w - - 0 1',
-    steps: [
-      {
-        fen: '3K4/3P1k2/8/8/8/8/1r6/4R3 w - - 0 1',
-        note: 'Відріжте короля суперника турою по вертикалі (Re1) і виведіть свого короля вперед.'
-      },
-      {
-        fen: '3K4/3P1k2/8/8/4R3/8/1r6/8 w - - 1 2',
-        note: 'Поставте туру на 4-ту горизонталь («міст»), щоб закритися від шахів чорної тури знизу.'
-      }
-    ]
-  },
-  {
-    id: 'e-mate-q',
-    difficulty: 'Початківець',
-    badge: 'Матування',
-    title: 'Мат ферзем і королем',
-    description: 'Проста техніка відтіснення самотнього короля до краю дошки та постановки мату.',
-    fen: '8/8/4k3/8/8/3Q4/4K3/8 w - - 0 1',
-    steps: [
-      {
-        fen: '8/8/4k3/8/8/3Q4/4K3/8 w - - 0 1',
-        note: 'Ферзь обмежує короля суперника «коробочкою», крок за кроком звужуючи простір. Головне — не допустити пат!'
-      },
-      {
-        fen: '4k3/4Q3/4K3/8/8/8/8/8 b - - 0 1',
-        note: 'Коли король на краю дошки, підведіть свого короля навпроти і поставте мат ферзем.'
-      }
-    ]
+  return moves
+}
+
+const legalMoves = computed(() =>
+  selectedSq.value ? new Set(getLegalMoves(selectedSq.value)) : new Set()
+)
+
+// === ХІД ПО КЛІТИНЦІ ===
+const handleSquareClick = (sq) => {
+  if (stageCompletedModal.value || pendingPromotion.value) return
+  const piece = board.value[sq]
+
+  // Якщо клікнули на допустимий хід
+  if (selectedSq.value && legalMoves.value.has(sq)) {
+    const movingPiece = board.value[selectedSq.value]
+    const rank = Number(sq[1])
+
+    // Якщо це пішак і він доходить до 8-ї горизонталі — питаємо перетворення
+    if (movingPiece === 'wP' && rank === 8) {
+      pendingPromotion.value = { from: selectedSq.value, to: sq }
+      return
+    }
+
+    executeMove(selectedSq.value, sq, movingPiece)
+    return
   }
-]
 
-const currentList = computed(() => {
-  if (activeTab.value === 'openings') return openingsList
-  if (activeTab.value === 'endgames') return endgamesList
-  return lessonsList
+  // Інакше обираємо свою білу фігуру
+  if (piece && piece.startsWith('w')) {
+    selectedSq.value = selectedSq.value === sq ? null : sq
+  } else {
+    selectedSq.value = null
+  }
+}
+
+const executeMove = (from, to, finalPiece) => {
+  const nextBoard = { ...board.value }
+  delete nextBoard[from]
+  nextBoard[to] = finalPiece
+  board.value = nextBoard
+
+  lastMove.value = { from, to }
+  selectedSq.value = null
+  movesCount.value++
+
+  if (stars.value.has(to)) {
+    const nextStars = new Set(stars.value)
+    nextStars.delete(to)
+    stars.value = nextStars
+  }
+
+  // Перевірка завершення рівня
+  if (stars.value.size === 0) {
+    levelFeedback.value = PRAISES[activeLevelIdx.value % PRAISES.length]
+
+    const prevDone = progressMap.value[activeStage.value.id] || 0
+    if (activeLevelIdx.value + 1 > prevDone) {
+      progressMap.value = {
+        ...progressMap.value,
+        [activeStage.value.id]: activeLevelIdx.value + 1
+      }
+      saveProgress()
+    }
+
+    setTimeout(() => {
+      if (activeLevelIdx.value + 1 < activeStage.value.levels.length) {
+        loadLevel(activeStage.value.id, activeLevelIdx.value + 1)
+      } else {
+        stageCompletedModal.value = true
+      }
+    }, 650)
+  }
+}
+
+const confirmPromotion = (type) => {
+  if (!pendingPromotion.value) return
+  const { from, to } = pendingPromotion.value
+  pendingPromotion.value = null
+  executeMove(from, to, `w${type}`)
+}
+
+const goNextStage = () => {
+  const idx = PIECES_STAGES.findIndex((s) => s.id === activeStageId.value)
+  const next = PIECES_STAGES[(idx + 1) % PIECES_STAGES.length]
+  loadLevel(next.id, 0)
+}
+
+const getStageStarsCount = (stageId) => {
+  const stage = PIECES_STAGES.find((s) => s.id === stageId)
+  if (!stage) return 0
+  const done = progressMap.value[stageId] || 0
+  if (done >= stage.levels.length) return 3
+  if (done >= Math.ceil(stage.levels.length * 0.6)) return 2
+  if (done > 0) return 1
+  return 0
+}
+
+const boardSquares = computed(() => {
+  const list = []
+  for (let rIdx = 0; rIdx < 8; rIdx++) {
+    const rank = 8 - rIdx
+    for (let fIdx = 0; fIdx < 8; fIdx++) {
+      const file = FILES[fIdx]
+      list.push({
+        sq: `${file}${rank}`,
+        rank,
+        file,
+        isLight: (rIdx + fIdx) % 2 === 0,
+        showRank: fIdx === 7,
+        showFile: rIdx === 7
+      })
+    }
+  }
+  return list
 })
 </script>
 
 <template>
-  <div class="learn-page">
-    <!-- Шапка -->
-    <div class="learn-hero">
-      <div>
-        <span class="hero-tag">📘 Академія Chess.ua</span>
-        <h1>Навчання шахам</h1>
-        <p>
-          Структуровані уроки, найсильніші дебюти та ключові ендшпілі з інтерактивною дошкою.
-        </p>
+  <div class="learn-wrap">
+    <!-- ЛІВИЙ СПИСОК ЕТАПІВ (ЯК НА LICHESS) -->
+    <aside class="stages-sidebar">
+      <div class="stages-head">
+        <span>♟️</span>
+        <span>Шахові фігури</span>
       </div>
-      <div class="hero-actions">
-        <button type="button" class="btn-secondary" @click="emit('open-analysis')">
+
+      <button
+        v-for="stage in PIECES_STAGES"
+        :key="stage.id"
+        type="button"
+        class="stage-row"
+        :class="{ active: activeStageId === stage.id }"
+        @click="loadLevel(stage.id, 0)"
+      >
+        <img :src="getPieceImg(stage.icon)" :alt="stage.name" class="stage-mini-icon" />
+        <span class="stage-name">{{ stage.name }}</span>
+        <span class="stage-stars">
+          <span
+            v-for="n in 3"
+            :key="n"
+            :class="n <= getStageStarsCount(stage.id) ? 'star-on' : 'star-off'"
+          >
+            ★
+          </span>
+        </span>
+      </button>
+
+      <div class="other-groups">
+        <button type="button" class="other-btn" @click="emit('open-puzzles', 'rated')">
+          🧩 Основи та задачі
+        </button>
+        <button type="button" class="other-btn" @click="emit('open-analysis')">
           🔍 Аналіз партій
         </button>
-        <button type="button" class="btn-primary" @click="emit('open-puzzles', 'rated')">
-          🧩 До задач
+      </div>
+    </aside>
+
+    <!-- ЦЕНТР: ІНТЕРАКТИВНА ДОШКА 8x8 -->
+    <main class="board-stage">
+      <div class="chess-board">
+        <div
+          v-for="cell in boardSquares"
+          :key="cell.sq"
+          class="sq"
+          :class="{
+            light: cell.isLight,
+            dark: !cell.isLight,
+            selected: selectedSq === cell.sq,
+            last: lastMove && (lastMove.from === cell.sq || lastMove.to === cell.sq),
+            clickable: legalMoves.has(cell.sq) || board[cell.sq]?.startsWith('w')
+          }"
+          @click="handleSquareClick(cell.sq)"
+        >
+          <!-- Зірка -->
+          <div v-if="stars.has(cell.sq)" class="star-target">⭐</div>
+
+          <!-- Зелена крапка дозволеного ходу -->
+          <div
+            v-if="legalMoves.has(cell.sq) && !board[cell.sq]"
+            class="move-dot"
+          ></div>
+
+          <!-- Рамка для взяття -->
+          <div
+            v-if="legalMoves.has(cell.sq) && board[cell.sq]"
+            class="capture-ring"
+          ></div>
+
+          <!-- Фігура -->
+          <img
+            v-if="board[cell.sq]"
+            :src="getPieceImg(board[cell.sq])"
+            :alt="board[cell.sq]"
+            class="piece-img"
+            draggable="false"
+          />
+
+          <span v-if="cell.showRank" class="coord-rank">{{ cell.rank }}</span>
+          <span v-if="cell.showFile" class="coord-file">{{ cell.file }}</span>
+        </div>
+
+        <!-- Модальне вікно «Перетворення пішака» -->
+        <div v-if="pendingPromotion" class="promo-overlay">
+          <div class="promo-card">
+            <h3>Перетворення пішака</h3>
+            <p>Оберіть фігуру, яку захочете!</p>
+            <div class="promo-choices">
+              <button
+                v-for="opt in ['Q', 'N', 'R', 'B']"
+                :key="opt"
+                type="button"
+                class="promo-btn"
+                @click="confirmPromotion(opt)"
+              >
+                <img :src="getPieceImg('w' + opt)" :alt="opt" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Модальне вікно «Етап завершено» -->
+        <div v-if="stageCompletedModal" class="promo-overlay">
+          <div class="complete-card">
+            <div class="big-stars">★★★</div>
+            <h3>Етап {{ activeStage.number }} завершено</h3>
+            <p>Вітаємо, ви навчилися ходити фігурою «{{ activeStage.name }}»!</p>
+            <div class="complete-actions">
+              <button type="button" class="btn-primary" @click="goNextStage">
+                ДАЛІ ЙТИ →
+              </button>
+              <button
+                type="button"
+                class="btn-secondary"
+                @click="loadLevel(activeStage.id, 0)"
+              >
+                ↺ ПРОЙТИ ЩЕ РАЗ
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ПРАВА ПАНЕЛЬ: ІНСТРУКЦІЯ ТА ПРОГРЕС -->
+    <aside class="info-panel">
+      <div class="piece-header">
+        <img :src="getPieceImg(activeStage.icon)" :alt="activeStage.name" class="piece-big-ico" />
+        <div>
+          <h2>{{ activeStage.name }}</h2>
+          <span>{{ activeStage.subtitle }}</span>
+        </div>
+      </div>
+
+      <div v-if="levelFeedback" class="praise-banner">
+        <strong>{{ levelFeedback }}</strong>
+        <div class="praise-stars">★★★</div>
+      </div>
+
+      <div v-else class="instruction-box">
+        <p>{{ activeLevel.text }}</p>
+      </div>
+
+      <!-- Індикатор рівнів -->
+      <div class="levels-progress">
+        <button
+          v-for="(lvl, idx) in activeStage.levels"
+          :key="idx"
+          type="button"
+          class="lvl-pill"
+          :class="{
+            current: idx === activeLevelIdx,
+            done: idx < (progressMap[activeStage.id] || 0)
+          }"
+          @click="loadLevel(activeStage.id, idx)"
+        >
+          {{ idx < (progressMap[activeStage.id] || 0) ? '★' : idx + 1 }}
         </button>
       </div>
-    </div>
 
-    <!-- Вкладки: Уроки / Дебюти / Ендшпілі -->
-    <div class="learn-tabs">
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'lessons' }"
-        @click="activeTab = 'lessons'; closeItem()"
-      >
-        📖 Уроки
-      </button>
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'openings' }"
-        @click="activeTab = 'openings'; closeItem()"
-      >
-        ♔ Дебюти
-      </button>
-      <button
-        type="button"
-        class="tab-btn"
-        :class="{ active: activeTab === 'endgames' }"
-        @click="activeTab = 'endgames'; closeItem()"
-      >
-        ♖ Ендшпілі
-      </button>
-    </div>
-
-    <!-- Детальний перегляд з дошкою -->
-    <div v-if="selectedItem" class="lesson-viewer">
-      <button type="button" class="btn-back" @click="closeItem">
-        ← Назад до списку
-      </button>
-
-      <div class="viewer-grid">
-        <!-- Ідеально квадратна дошка 8x8 з SVG-фігурами -->
-        <div class="mini-board-wrap">
-          <div class="mini-board">
-            <template v-for="(row, rIdx) in activeBoard" :key="rIdx">
-              <div
-                v-for="(piece, cIdx) in row"
-                :key="`${rIdx}-${cIdx}`"
-                class="sq"
-                :class="(rIdx + cIdx) % 2 === 0 ? 'light' : 'dark'"
-              >
-                <span v-if="cIdx === 0" class="coord-rank">{{ 8 - rIdx }}</span>
-                <span v-if="rIdx === 7" class="coord-file">{{ files[cIdx] }}</span>
-                <img
-                  v-if="piece"
-                  :src="getPieceImg(piece)"
-                  :alt="piece"
-                  class="piece-img"
-                  draggable="false"
-                />
-              </div>
-            </template>
-          </div>
-        </div>
-
-        <!-- Пояснення та кроки -->
-        <div class="viewer-info">
-          <span class="card-badge">{{ selectedItem.badge }}</span>
-          <h2>{{ selectedItem.title }}</h2>
-          <p v-if="selectedItem.moves" class="moves-line">{{ selectedItem.moves }}</p>
-
-          <div class="step-box">
-            <div class="step-counter">
-              Крок {{ currentStep + 1 }} з {{ selectedItem.steps?.length || 1 }}
-            </div>
-            <p>{{ activeStepNote }}</p>
-          </div>
-
-          <div class="step-nav">
-            <button
-              type="button"
-              class="btn-secondary"
-              :disabled="currentStep === 0"
-              @click="prevStep"
-            >
-              ← Попередній
-            </button>
-            <button
-              type="button"
-              class="btn-primary"
-              :disabled="currentStep >= (selectedItem.steps?.length || 1) - 1"
-              @click="nextStep"
-            >
-              Наступний крок →
-            </button>
-          </div>
-        </div>
+      <div class="stats-row">
+        <span>Рівень: <strong>{{ activeLevelIdx + 1 }} / {{ activeStage.levels.length }}</strong></span>
+        <span>Ходів: <strong>{{ movesCount }}</strong></span>
       </div>
-    </div>
 
-    <!-- Сітка карток -->
-    <div v-else class="learn-grid">
-      <article
-        v-for="item in currentList"
-        :key="item.id"
-        class="learn-card"
-        @click="openItem(item)"
-      >
-        <div class="card-top">
-          <span class="card-badge">{{ item.badge }}</span>
-          <span class="card-meta">
-            {{ item.duration || item.eco || item.difficulty }}
-          </span>
-        </div>
-
-        <h3>{{ item.title }}</h3>
-        <div v-if="item.moves" class="moves-pill">{{ item.moves }}</div>
-        <p>{{ item.description }}</p>
-
-        <div class="card-footer">
-          <span class="level-tag" v-if="item.level">{{ item.level }}</span>
-          <span class="open-link">Відкрити →</span>
-        </div>
-      </article>
-    </div>
+      <button type="button" class="btn-reset" @click="loadLevel(activeStage.id, activeLevelIdx)">
+        ↺ Скинути рівень
+      </button>
+    </aside>
   </div>
 </template>
 
 <style scoped>
-.learn-page {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 24px 18px 48px;
-  color: #ffffff;
-}
-
-.learn-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
-  background: linear-gradient(135deg, #211f1c 0%, #2a2722 65%, #1d2918 100%);
-  border: 1px solid #3c3a37;
-  border-radius: 16px;
-  padding: 24px 26px;
-  margin-bottom: 18px;
-}
-
-.hero-tag {
-  display: inline-block;
-  font-size: 12px;
-  font-weight: 800;
-  color: #a3e635;
-  background: rgba(129, 182, 76, 0.16);
-  border: 1px solid rgba(129, 182, 76, 0.35);
-  padding: 4px 10px;
-  border-radius: 999px;
-  margin-bottom: 8px;
-}
-
-.learn-hero h1 {
-  margin: 0 0 6px;
-  font-size: 26px;
-  font-weight: 900;
-}
-
-.learn-hero p {
-  margin: 0;
-  color: #a8a29e;
-  font-size: 14px;
-}
-
-.hero-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.btn-primary {
-  background: #81b64c;
-  color: #1a1917;
-  border: none;
-  border-radius: 8px;
-  padding: 10px 16px;
-  font-weight: 900;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.btn-primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background: #312e2b;
-  color: #ffffff;
-  border: 1px solid #45423e;
-  border-radius: 8px;
-  padding: 10px 16px;
-  font-weight: 700;
-  font-size: 13.5px;
-  cursor: pointer;
-}
-
-.btn-secondary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.learn-tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-}
-
-.tab-btn {
-  background: #211f1c;
-  border: 1px solid #3c3a37;
-  color: #cfcdc9;
-  padding: 9px 18px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.tab-btn.active {
-  background: #81b64c;
-  border-color: #81b64c;
-  color: #1a1917;
-}
-
-.learn-grid {
+.learn-wrap {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 16px;
+  grid-template-columns: 230px minmax(300px, 560px) 270px;
+  gap: 20px;
+  justify-content: center;
+  align-items: start;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+  color: #ffffff;
 }
 
-.learn-card {
+/* ЛІВА ПАНЕЛЬ */
+.stages-sidebar {
   background: #211f1c;
   border: 1px solid #35322e;
-  border-radius: 14px;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  border-radius: 12px;
+  overflow: hidden;
 }
 
-.learn-card:hover {
-  transform: translateY(-3px);
-  border-color: #81b64c;
-}
-
-.card-top {
+.stages-head {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-}
-
-.card-badge {
-  display: inline-block;
-  background: rgba(129, 182, 76, 0.18);
-  color: #a3e635;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 3px 8px;
-  border-radius: 5px;
-}
-
-.card-meta {
-  font-size: 12px;
-  font-weight: 700;
-  color: #989795;
-}
-
-.learn-card h3 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 800;
-}
-
-.moves-pill {
-  background: #171614;
-  border: 1px solid #312e2b;
-  padding: 6px 10px;
-  border-radius: 7px;
-  font-family: monospace;
-  font-size: 12.5px;
-  color: #d9f99d;
-}
-
-.learn-card p {
-  margin: 0;
-  color: #a8a29e;
+  gap: 8px;
+  padding: 12px 14px;
   font-size: 13.5px;
-  line-height: 1.45;
+  font-weight: 800;
+  color: #d6d3d1;
+  background: #191815;
+  border-bottom: 1px solid #2e2b27;
+}
+
+.stage-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #2a2824;
+  color: #d6d3d1;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.stage-row:hover {
+  background: #2a2824;
+}
+
+.stage-row.active {
+  background: rgba(129, 182, 76, 0.18);
+  color: #ffffff;
+  border-left: 3px solid #81b64c;
+}
+
+.stage-mini-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.stage-name {
   flex: 1;
 }
 
-.card-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-top: 10px;
-  border-top: 1px solid #2e2b27;
-}
-
-.level-tag {
+.stage-stars {
   font-size: 12px;
-  color: #d6d3d1;
-  font-weight: 700;
+  letter-spacing: 1px;
 }
 
-.open-link {
-  font-size: 13px;
-  font-weight: 800;
-  color: #81b64c;
+.star-on {
+  color: #f59e0b;
 }
 
-/* Перегляд уроку */
-.lesson-viewer {
-  background: #211f1c;
-  border: 1px solid #35322e;
-  border-radius: 14px;
-  padding: 20px;
+.star-off {
+  color: #4b4844;
 }
 
-.btn-back {
-  background: transparent;
+.other-groups {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.other-btn {
+  width: 100%;
+  background: #2b2926;
   border: 1px solid #3c3a37;
   color: #d6d3d1;
-  padding: 7px 12px;
-  border-radius: 8px;
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  margin-bottom: 16px;
+  text-align: left;
 }
 
-.viewer-grid {
-  display: grid;
-  grid-template-columns: minmax(280px, 440px) 1fr;
-  gap: 24px;
-  align-items: start;
-}
-
-.mini-board-wrap {
+/* ДОШКА 8x8 */
+.board-stage {
   width: 100%;
-  max-width: 440px;
 }
 
-.mini-board {
+.chess-board {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
@@ -655,7 +758,7 @@ const currentList = computed(() => {
   border-radius: 8px;
   overflow: hidden;
   border: 3px solid #3c3a37;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
 .sq {
@@ -664,101 +767,307 @@ const currentList = computed(() => {
   align-items: center;
   justify-content: center;
   user-select: none;
-  overflow: hidden;
 }
 
 .sq.light {
-  background: #eeeed2;
+  background: #f0d9b5;
 }
 
 .sq.dark {
-  background: #769656;
+  background: #b58863;
+}
+
+.sq.selected {
+  background: rgba(129, 182, 76, 0.72) !important;
+}
+
+.sq.last {
+  box-shadow: inset 0 0 0 999px rgba(155, 199, 0, 0.35);
+}
+
+.sq.clickable {
+  cursor: pointer;
 }
 
 .piece-img {
   width: 84%;
   height: 84%;
   object-fit: contain;
+  position: relative;
+  z-index: 2;
   pointer-events: none;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+
+.star-target {
+  position: absolute;
+  font-size: 28px;
+  z-index: 1;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+  animation: pulseStar 1.4s ease-in-out infinite;
+}
+
+@keyframes pulseStar {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+.move-dot {
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background: rgba(20, 85, 30, 0.55);
+  z-index: 3;
+}
+
+.capture-ring {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 5px solid rgba(20, 85, 30, 0.55);
+  z-index: 3;
 }
 
 .coord-rank {
   position: absolute;
   top: 2px;
-  left: 3px;
+  right: 3px;
   font-size: 10px;
   font-weight: 800;
-  line-height: 1;
-  opacity: 0.85;
+  color: rgba(0, 0, 0, 0.45);
 }
 
 .coord-file {
   position: absolute;
   bottom: 2px;
-  right: 3px;
+  left: 3px;
   font-size: 10px;
   font-weight: 800;
-  line-height: 1;
-  opacity: 0.85;
+  color: rgba(0, 0, 0, 0.45);
 }
 
-.sq.light .coord-rank,
-.sq.light .coord-file {
-  color: #769656;
+/* МОДАЛКИ */
+.promo-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(17, 17, 16, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  padding: 16px;
 }
 
-.sq.dark .coord-rank,
-.sq.dark .coord-file {
-  color: #eeeed2;
+.promo-card,
+.complete-card {
+  background: #24221f;
+  border: 1px solid #413d38;
+  border-radius: 14px;
+  padding: 22px 24px;
+  text-align: center;
+  max-width: 340px;
+  width: 100%;
 }
 
-.viewer-info h2 {
-  margin: 10px 0 8px;
-  font-size: 24px;
+.promo-card h3,
+.complete-card h3 {
+  margin: 0 0 6px;
+  font-size: 20px;
   font-weight: 900;
 }
 
-.moves-line {
-  font-family: monospace;
-  color: #a3e635;
-  margin: 0 0 14px;
+.promo-card p,
+.complete-card p {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  color: #a8a29e;
 }
 
-.step-box {
-  background: #171614;
-  border: 1px solid #312e2b;
+.promo-choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.promo-btn {
+  background: #312e2b;
+  border: 2px solid #45423e;
   border-radius: 10px;
-  padding: 14px 16px;
-  margin-bottom: 16px;
+  padding: 8px;
+  cursor: pointer;
 }
 
-.step-counter {
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #81b64c;
+.promo-btn:hover {
+  border-color: #81b64c;
+  background: #3b3733;
+}
+
+.promo-btn img {
+  width: 100%;
+  height: auto;
+}
+
+.big-stars {
+  font-size: 38px;
+  color: #f59e0b;
+  letter-spacing: 6px;
   margin-bottom: 6px;
-  text-transform: uppercase;
 }
 
-.step-box p {
-  margin: 0;
-  font-size: 14.5px;
-  line-height: 1.55;
-  color: #f3f4f6;
-}
-
-.step-nav {
+.complete-actions {
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-primary {
+  background: #3b82f6;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.btn-secondary {
+  background: #312e2b;
+  color: #ffffff;
+  border: 1px solid #45423e;
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ПРАВА ПАНЕЛЬ */
+.info-panel {
+  background: #211f1c;
+  border: 1px solid #35322e;
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.piece-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #2e2b27;
+}
+
+.piece-big-ico {
+  width: 48px;
+  height: 48px;
+  background: #2d2a26;
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.piece-header h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.piece-header span {
+  font-size: 12.5px;
+  color: #989795;
+}
+
+.praise-banner {
+  background: #629924;
+  border-radius: 10px;
+  padding: 14px;
+  text-align: center;
+  font-size: 20px;
+}
+
+.praise-stars {
+  color: #fde047;
+  font-size: 22px;
+  letter-spacing: 4px;
+  margin-top: 4px;
+}
+
+.instruction-box {
+  background: #171614;
+  border: 1px solid #2e2b27;
+  border-radius: 10px;
+  padding: 14px;
+}
+
+.instruction-box p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #e5e7eb;
+}
+
+.levels-progress {
+  display: flex;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
-@media (max-width: 820px) {
-  .viewer-grid {
+.lvl-pill {
+  flex: 1;
+  min-width: 36px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid #3c3a37;
+  background: #2b2926;
+  color: #989795;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.lvl-pill.current {
+  border-color: #3b82f6;
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.lvl-pill.done {
+  border-color: #81b64c;
+  background: rgba(129, 182, 76, 0.25);
+  color: #fde047;
+}
+
+.stats-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: #989795;
+}
+
+.stats-row strong {
+  color: #ffffff;
+}
+
+.btn-reset {
+  width: 100%;
+  background: #2b2926;
+  border: 1px solid #413d38;
+  color: #d6d3d1;
+  border-radius: 8px;
+  padding: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-reset:hover {
+  background: #383531;
+}
+
+@media (max-width: 980px) {
+  .learn-wrap {
     grid-template-columns: 1fr;
   }
-  .mini-board-wrap {
+  .chess-board {
+    max-width: 480px;
     margin: 0 auto;
   }
 }
