@@ -45,7 +45,8 @@ const emit = defineEmits([
   'start-game',
   'open-online',
   'open-bots',
-  'open-puzzles'
+  'open-puzzles',
+  'open-learn'
 ])
 
 const hoveredMenu = ref(null)
@@ -165,11 +166,11 @@ const menuItems = [
     id: 'learn',
     label: 'Вчитися',
     icon: '📘',
-    action: () => emit('open-online'),
+    action: () => emit('open-learn', 'lessons'),
     subItems: [
-      { label: 'Уроки', icon: '📖', action: () => emit('open-online') },
-      { label: 'Дебюти', icon: '♔', action: () => emit('open-forum') },
-      { label: 'Ендшпілі', icon: '♖', action: () => emit('open-forum') }
+      { label: 'Уроки', icon: '📖', action: () => emit('open-learn', 'lessons') },
+      { label: 'Дебюти', icon: '♔', action: () => emit('open-learn', 'openings') },
+      { label: 'Ендшпілі', icon: '♖', action: () => emit('open-learn', 'endgames') }
     ]
   },
   {
@@ -193,7 +194,7 @@ const menuItems = [
     action: () => emit('open-analysis'),
     subItems: [
       { label: 'Аналіз партій', icon: '🔍', action: () => emit('open-analysis') },
-      { label: 'Курси', icon: '📚', action: () => emit('open-forum') }
+      { label: 'Курси', icon: '📚', action: () => emit('open-learn', 'lessons') }
     ]
   },
   {
@@ -369,6 +370,7 @@ onUnmounted(() => {
                     activePage === 'clubs' ||
                     activePage === 'staff' ||
                     activePage === 'news')) ||
+                (item.id === 'learn' && activePage === 'learn') ||
                 (item.id === 'train' && activePage === 'analysis') ||
                 (item.id === 'other' &&
                   (activePage === 'rules' || activePage === 'fide' || activePage === 'donate')) ||

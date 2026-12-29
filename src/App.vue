@@ -9,6 +9,7 @@ import HeroSection from './components/HeroSection.vue'
 import PlayOnlineArena from './components/PlayOnlineArena.vue'
 import PlayBotsArena from './components/PlayBotsArena.vue'
 import PuzzlesArena from './components/PuzzlesArena.vue'
+import LearnView from './components/LearnView.vue'
 import ServerList from './components/ServerList.vue'
 import HowLoad from './components/HowLoad.vue'
 import SystemRequirements from './components/SystemRequirements.vue'
@@ -37,6 +38,9 @@ const resolveRouteFromUrl = () => {
   if (path.startsWith('/play/bots')) return { page: 'bots', nick: '', gameId: '' }
   if (path.startsWith('/puzzles')) {
     return { page: 'puzzles', nick: '', gameId: params.get('mode') || 'rated' }
+  }
+  if (path.startsWith('/learn')) {
+    return { page: 'learn', nick: '', gameId: params.get('tab') || 'lessons' }
   }
   if (path.startsWith('/forum')) return { page: 'forum', nick: '', gameId: '' }
   if (path.startsWith('/chat')) return { page: 'chat', nick: '', gameId: '' }
@@ -88,6 +92,13 @@ const navigateTo = (page, param = '') => {
     const mode = param || 'rated'
     activeOnlineGameId.value = mode
     const targetUrl = mode === 'daily' ? '/puzzles?mode=daily' : '/puzzles'
+    if (window.location.pathname + window.location.search !== targetUrl) {
+      window.history.pushState({}, '', targetUrl)
+    }
+  } else if (page === 'learn') {
+    const tab = param || 'lessons'
+    activeOnlineGameId.value = tab
+    const targetUrl = `/learn?tab=${encodeURIComponent(tab)}`
     if (window.location.pathname + window.location.search !== targetUrl) {
       window.history.pushState({}, '', targetUrl)
     }
@@ -219,6 +230,7 @@ onUnmounted(() => {
       @open-online="navigateTo('online')"
       @open-bots="navigateTo('bots')"
       @open-puzzles="(mode) => navigateTo('puzzles', mode || 'rated')"
+      @open-learn="(tab) => navigateTo('learn', tab || 'lessons')"
     />
 
     <div class="chess-content-area">
@@ -247,6 +259,16 @@ onUnmounted(() => {
         <PuzzlesArena
           :initial-mode="activeOnlineGameId || 'rated'"
           @open-home="navigateTo('home')"
+        />
+      </main>
+
+      <!-- Навчання: Уроки, Дебюти, Ендшпілі (/learn) -->
+      <main v-else-if="currentPage === 'learn'" class="app-main">
+        <LearnView
+          :initial-tab="activeOnlineGameId || 'lessons'"
+          @open-puzzles="(mode) => navigateTo('puzzles', mode || 'rated')"
+          @open-analysis="navigateTo('analysis')"
+          @open-online="navigateTo('online')"
         />
       </main>
 
