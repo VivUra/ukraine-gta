@@ -1,10 +1,11 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
+import ChessBoardWidget from './ChessBoardWidget.vue'
 
 const props = defineProps({
   initialTab: {
     type: String,
-    default: 'lessons' // 'lessons' | 'openings' | 'endgames'
+    default: 'lessons'
   }
 })
 
@@ -17,6 +18,32 @@ watch(
     if (val) activeTab.value = val
   }
 )
+
+// === ПІДХОПЛЮЄМО НАЛАШТУВАННЯ ДОШКИ З ГРИ З БОТАМИ ===
+const defaultSettings = {
+  pieceStyle: 'neo',
+  boardTheme: 'green',
+  showCoordinates: 'inside',
+  pieceNotation: 'figurine',
+  moveMethod: 'both',
+  highlightLastMove: true,
+  soundEnabled: true,
+  showLegalMoves: true
+}
+const savedRaw = localStorage.getItem('chess_ua_board_settings_v2')
+const settings = reactive({
+  ...defaultSettings,
+  ...(savedRaw ? JSON.parse(savedRaw) : {})
+})
+
+const BOARD_THEMES = {
+  green: { light: '#ebecd0', dark: '#739552' },
+  icy: { light: '#dae9f4', dark: '#7395b5' },
+  wood: { light: '#e8cfa6', dark: '#a66d4f' },
+  blue: { light: '#dee3e6', dark: '#4b7399' },
+  purple: { light: '#e2d9f3', dark: '#7b61a8' }
+}
+const activeBoardTheme = computed(() => BOARD_THEMES[settings.boardTheme] || BOARD_THEMES.green)
 
 // === ЗБЕРЕЖЕННЯ ПРОГРЕСУ ===
 const STORAGE_KEY = 'chess_ua_learn_pieces_v1'
@@ -46,7 +73,7 @@ const PIECES_STAGES = [
       {
         fen: '8/8/8/8/8/8/8/4R3',
         stars: ['e7'],
-        text: 'Натисніть на туру й доведіть її до зірки!'
+        text: 'Перетягніть або натисніть на туру й доведіть її до зірки!'
       },
       {
         fen: '8/8/8/8/3R4/8/8/8',
@@ -210,17 +237,16 @@ const PIECES_STAGES = [
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const PRAISES = ['Чудово!', 'Так, так, так!', 'Прекрасно!', 'Добре!', 'Успіх.', 'Ви молодці!']
 
-// === СТАН ПОТОЧНОЇ ГРИ ===
+const boardWidgetRef = ref(null)
 const activeStageId = ref('rook')
 const activeLevelIdx = ref(0)
-const board = ref({}) // { 'e2': 'wR', ... }
+const boardMap = ref({}) // { 'e1': 'wR', ... }
 const stars = ref(new Set())
-const selectedSq = ref(null)
-const lastMove = ref(null) // { from, to }
+const lastMove = ref(null)
 const movesCount = ref(0)
 const levelFeedback = ref('')
 const stageCompletedModal = ref(false)
-const pendingPromotion = ref(null) // { from, to }
+const pendingPromotion = ref(null)
 
 const activeStage = computed(() =>
   PIECES_STAGES.find((s) => s.id === activeStageId.value) || PIECES_STAGES[0]
@@ -231,9 +257,6 @@ const activeLevel = computed(() =>
 
 const getPieceImg = (code) =>
   `https://lichess1.org/assets/_Q6w6Y9/piece/cburnett/${code}.svg`
-
-const sqToCoords = (sq) => ({ f: FILES.indexOf(sq[0]), r: Number(sq[1]) - 1 })
-const coordsToSq = (f, r) => (f >= 0 && f < 8 && r >= 0 && r < 8 ? `${FILES[f]}${r + 1}` : null)
 
 const parseFenToMap = (fen) => {
   const map = {}
@@ -254,145 +277,117 @@ const parseFenToMap = (fen) => {
   return map
 }
 
+const mapToFen = (map) => {
+  const rows = []
+  for (let r = 8; r >= 1; r--) {
+    let empty = 0
+    let rowStr = ''
+    for (let f = 0; f < 8; f++) {
+      const sq = `${FILES[f]}${r}`
+      const code = map[sq]
+      if (!code) {
+        empty++
+      } else {
+        if (empty > 0) {
+          rowStr += empty
+          empty = 0
+        }
+        const ch = code[1]
+        rowStr += code[0] === 'w' ? ch.toUpperCase() : ch.toLowerCase()
+      }
+    }
+    if (empty > 0) rowStr += empty
+    rows.push(rowStr)
+  }
+  return `${rows.join('/')} w - - 0 1`
+}
+
+const currentFen = computed(() => mapToFen(boardMap.value))
+
 const loadLevel = (stageId, levelIdx) => {
   activeStageId.value = stageId
   activeLevelIdx.value = levelIdx
   stageCompletedModal.value = false
   pendingPromotion.value = null
   levelFeedback.value = ''
-  selectedSq.value = null
   lastMove.value = null
   movesCount.value = 0
 
   const stage = PIECES_STAGES.find((s) => s.id === stageId)
   const lvl = stage.levels[levelIdx]
-  board.value = parseFenToMap(lvl.fen)
+  boardMap.value = parseFenToMap(lvl.fen)
   stars.value = new Set(lvl.stars)
 }
 
-// Завантажуємо перший рівень одразу
 loadLevel('rook', 0)
 
-// === РОЗРАХУНОК ДОЗВОЛЕНИХ ХОДІВ ===
-const getLegalMoves = (fromSq) => {
-  const piece = board.value[fromSq]
-  if (!piece || !piece.startsWith('w')) return []
+// Перевірка легальності ходу в навчальному режимі
+const sqToCoords = (sq) => ({ f: FILES.indexOf(sq[0]), r: Number(sq[1]) - 1 })
+
+const isLegalLearnMove = (from, to) => {
+  const piece = boardMap.value[from]
+  if (!piece || !piece.startsWith('w') || from === to) return false
+  const target = boardMap.value[to]
+  if (target && target.startsWith('w')) return false
+
   const type = piece[1]
-  const { f, r } = sqToCoords(fromSq)
-  const moves = []
+  const a = sqToCoords(from)
+  const b = sqToCoords(to)
+  const df = b.f - a.f
+  const dr = b.r - a.r
+  const adf = Math.abs(df)
+  const adr = Math.abs(dr)
 
-  const pushSlide = (dirs) => {
-    for (const [df, dr] of dirs) {
-      let nf = f + df
-      let nr = r + dr
-      while (nf >= 0 && nf < 8 && nr >= 0 && nr < 8) {
-        const sq = coordsToSq(nf, nr)
-        const target = board.value[sq]
-        if (!target) {
-          moves.push(sq)
-        } else {
-          if (target.startsWith('b')) moves.push(sq)
-          break
-        }
-        nf += df
-        nr += dr
-      }
+  const isPathClear = () => {
+    const sf = df === 0 ? 0 : df > 0 ? 1 : -1
+    const sr = dr === 0 ? 0 : dr > 0 ? 1 : -1
+    let cf = a.f + sf
+    let cr = a.r + sr
+    while (cf !== b.f || cr !== b.r) {
+      if (boardMap.value[`${FILES[cf]}${cr + 1}`]) return false
+      cf += sf
+      cr += sr
     }
+    return true
   }
 
-  if (type === 'R') {
-    pushSlide([[1, 0], [-1, 0], [0, 1], [0, -1]])
-  } else if (type === 'B') {
-    pushSlide([[1, 1], [1, -1], [-1, 1], [-1, -1]])
-  } else if (type === 'Q') {
-    pushSlide([
-      [1, 0], [-1, 0], [0, 1], [0, -1],
-      [1, 1], [1, -1], [-1, 1], [-1, -1]
-    ])
-  } else if (type === 'K') {
-    for (let df = -1; df <= 1; df++) {
-      for (let dr = -1; dr <= 1; dr++) {
-        if (df === 0 && dr === 0) continue
-        const sq = coordsToSq(f + df, r + dr)
-        if (sq && (!board.value[sq] || board.value[sq].startsWith('b'))) {
-          moves.push(sq)
-        }
-      }
-    }
-  } else if (type === 'N') {
-    const jumps = [
-      [1, 2], [2, 1], [2, -1], [1, -2],
-      [-1, -2], [-2, -1], [-2, 1], [-1, 2]
-    ]
-    for (const [df, dr] of jumps) {
-      const sq = coordsToSq(f + df, r + dr)
-      if (sq && (!board.value[sq] || board.value[sq].startsWith('b'))) {
-        moves.push(sq)
-      }
-    }
-  } else if (type === 'P') {
-    // 1 клітинка вперед
-    const oneUp = coordsToSq(f, r + 1)
-    if (oneUp && !board.value[oneUp]) {
-      moves.push(oneUp)
-      // 2 клітинки вперед з 2-ї горизонталі
-      if (r === 1) {
-        const twoUp = coordsToSq(f, r + 2)
-        if (twoUp && !board.value[twoUp]) moves.push(twoUp)
-      }
-    }
-    // Взяття по діагоналі
-    for (const df of [-1, 1]) {
-      const capSq = coordsToSq(f + df, r + 1)
-      if (capSq && (board.value[capSq]?.startsWith('b') || stars.value.has(capSq))) {
-        moves.push(capSq)
-      }
-    }
+  if (type === 'R') return (df === 0 || dr === 0) && isPathClear()
+  if (type === 'B') return adf === adr && isPathClear()
+  if (type === 'Q') return (df === 0 || dr === 0 || adf === adr) && isPathClear()
+  if (type === 'K') return adf <= 1 && adr <= 1
+  if (type === 'N') return (adf === 1 && adr === 2) || (adf === 2 && adr === 1)
+  if (type === 'P') {
+    if (df === 0 && dr === 1 && !target) return true
+    if (df === 0 && dr === 2 && a.r === 1 && !target && !boardMap.value[`${FILES[a.f]}3`]) return true
+    if (adf === 1 && dr === 1 && (target?.startsWith('b') || stars.value.has(to))) return true
+    return false
   }
-
-  return moves
+  return false
 }
 
-const legalMoves = computed(() =>
-  selectedSq.value ? new Set(getLegalMoves(selectedSq.value)) : new Set()
-)
-
-// === ХІД ПО КЛІТИНЦІ ===
-const handleSquareClick = (sq) => {
+const handleBoardMove = ({ from, to, promotion }) => {
   if (stageCompletedModal.value || pendingPromotion.value) return
-  const piece = board.value[sq]
+  if (!isLegalLearnMove(from, to)) return
 
-  // Якщо клікнули на допустимий хід
-  if (selectedSq.value && legalMoves.value.has(sq)) {
-    const movingPiece = board.value[selectedSq.value]
-    const rank = Number(sq[1])
+  const movingPiece = boardMap.value[from]
+  const rank = Number(to[1])
 
-    // Якщо це пішак і він доходить до 8-ї горизонталі — питаємо перетворення
-    if (movingPiece === 'wP' && rank === 8) {
-      pendingPromotion.value = { from: selectedSq.value, to: sq }
-      return
-    }
-
-    executeMove(selectedSq.value, sq, movingPiece)
+  if (movingPiece === 'wP' && rank === 8 && !promotion) {
+    pendingPromotion.value = { from, to }
     return
   }
 
-  // Інакше обираємо свою білу фігуру
-  if (piece && piece.startsWith('w')) {
-    selectedSq.value = selectedSq.value === sq ? null : sq
-  } else {
-    selectedSq.value = null
-  }
+  executeMove(from, to, movingPiece === 'wP' && rank === 8 ? `w${(promotion || 'q').toUpperCase()}` : movingPiece)
 }
 
 const executeMove = (from, to, finalPiece) => {
-  const nextBoard = { ...board.value }
+  const nextBoard = { ...boardMap.value }
+  const wasCapture = Boolean(nextBoard[to])
   delete nextBoard[from]
   nextBoard[to] = finalPiece
-  board.value = nextBoard
+  boardMap.value = nextBoard
 
   lastMove.value = { from, to }
-  selectedSq.value = null
   movesCount.value++
 
   if (stars.value.has(to)) {
@@ -401,7 +396,8 @@ const executeMove = (from, to, finalPiece) => {
     stars.value = nextStars
   }
 
-  // Перевірка завершення рівня
+  boardWidgetRef.value?.playSoundFile(wasCapture ? 'Звук взяття.mp3' : 'Звук ходу.mp3')
+
   if (stars.value.size === 0) {
     levelFeedback.value = PRAISES[activeLevelIdx.value % PRAISES.length]
 
@@ -447,29 +443,19 @@ const getStageStarsCount = (stageId) => {
   return 0
 }
 
-const boardSquares = computed(() => {
-  const list = []
-  for (let rIdx = 0; rIdx < 8; rIdx++) {
-    const rank = 8 - rIdx
-    for (let fIdx = 0; fIdx < 8; fIdx++) {
-      const file = FILES[fIdx]
-      list.push({
-        sq: `${file}${rank}`,
-        rank,
-        file,
-        isLight: (rIdx + fIdx) % 2 === 0,
-        showRank: fIdx === 7,
-        showFile: rIdx === 7
-      })
-    }
+// Позиція кожної зірки поверх дошки ChessBoardWidget (у %)
+const starOverlayStyle = (sq) => {
+  const { f, r } = sqToCoords(sq)
+  return {
+    left: `${f * 12.5}%`,
+    top: `${(7 - r) * 12.5}%`
   }
-  return list
-})
+}
 </script>
 
 <template>
   <div class="learn-wrap">
-    <!-- ЛІВИЙ СПИСОК ЕТАПІВ (ЯК НА LICHESS) -->
+    <!-- ЛІВИЙ СПИСОК ЕТАПІВ -->
     <aside class="stages-sidebar">
       <div class="stages-head">
         <span>♟️</span>
@@ -507,48 +493,37 @@ const boardSquares = computed(() => {
       </div>
     </aside>
 
-    <!-- ЦЕНТР: ІНТЕРАКТИВНА ДОШКА 8x8 -->
+    <!-- ЦЕНТР: РІДНИЙ CHESSBOARDWIDGET (З DRAG & DROP, ЗВУКАМИ ТА ТЕМОЮ ЯК З БОТОМ) -->
     <main class="board-stage">
-      <div class="chess-board">
-        <div
-          v-for="cell in boardSquares"
-          :key="cell.sq"
-          class="sq"
-          :class="{
-            light: cell.isLight,
-            dark: !cell.isLight,
-            selected: selectedSq === cell.sq,
-            last: lastMove && (lastMove.from === cell.sq || lastMove.to === cell.sq),
-            clickable: legalMoves.has(cell.sq) || board[cell.sq]?.startsWith('w')
-          }"
-          @click="handleSquareClick(cell.sq)"
-        >
-          <!-- Зірка -->
-          <div v-if="stars.has(cell.sq)" class="star-target">⭐</div>
+      <div class="board-wrapper">
+        <ChessBoardWidget
+          ref="boardWidgetRef"
+          :fen="currentFen"
+          orientation="w"
+          :interactive="!stageCompletedModal && !pendingPromotion"
+          allowed-color="w"
+          :last-move="lastMove ? [lastMove.from, lastMove.to] : []"
+          :sound-enabled="settings.soundEnabled"
+          :light-color="activeBoardTheme.light"
+          :dark-color="activeBoardTheme.dark"
+          :piece-style="settings.pieceStyle"
+          :show-coordinates="settings.showCoordinates"
+          :move-method="settings.moveMethod"
+          :highlight-last-move="settings.highlightLastMove"
+          :show-legal-moves="settings.showLegalMoves"
+          @move="handleBoardMove"
+        />
 
-          <!-- Зелена крапка дозволеного ходу -->
+        <!-- Прозорий оверлей зірок (не блокує drag-and-drop і кліки) -->
+        <div class="stars-overlay">
           <div
-            v-if="legalMoves.has(cell.sq) && !board[cell.sq]"
-            class="move-dot"
-          ></div>
-
-          <!-- Рамка для взяття -->
-          <div
-            v-if="legalMoves.has(cell.sq) && board[cell.sq]"
-            class="capture-ring"
-          ></div>
-
-          <!-- Фігура -->
-          <img
-            v-if="board[cell.sq]"
-            :src="getPieceImg(board[cell.sq])"
-            :alt="board[cell.sq]"
-            class="piece-img"
-            draggable="false"
-          />
-
-          <span v-if="cell.showRank" class="coord-rank">{{ cell.rank }}</span>
-          <span v-if="cell.showFile" class="coord-file">{{ cell.file }}</span>
+            v-for="sq in Array.from(stars)"
+            :key="sq"
+            class="star-cell"
+            :style="starOverlayStyle(sq)"
+          >
+            <span class="star-emoji">⭐</span>
+          </div>
         </div>
 
         <!-- Модальне вікно «Перетворення пішака» -->
@@ -593,7 +568,7 @@ const boardSquares = computed(() => {
       </div>
     </main>
 
-    <!-- ПРАВА ПАНЕЛЬ: ІНСТРУКЦІЯ ТА ПРОГРЕС -->
+    <!-- ПРАВА ПАНЕЛЬ -->
     <aside class="info-panel">
       <div class="piece-header">
         <img :src="getPieceImg(activeStage.icon)" :alt="activeStage.name" class="piece-big-ico" />
@@ -612,7 +587,6 @@ const boardSquares = computed(() => {
         <p>{{ activeLevel.text }}</p>
       </div>
 
-      <!-- Індикатор рівнів -->
       <div class="levels-progress">
         <button
           v-for="(lvl, idx) in activeStage.levels"
@@ -654,7 +628,6 @@ const boardSquares = computed(() => {
   color: #ffffff;
 }
 
-/* ЛІВА ПАНЕЛЬ */
 .stages-sidebar {
   background: #211f1c;
   border: 1px solid #35322e;
@@ -743,66 +716,35 @@ const boardSquares = computed(() => {
   text-align: left;
 }
 
-/* ДОШКА 8x8 */
 .board-stage {
   width: 100%;
 }
 
-.chess-board {
+.board-wrapper {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  grid-template-rows: repeat(8, 1fr);
   width: 100%;
-  aspect-ratio: 1 / 1;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 3px solid #3c3a37;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  aspect-ratio: 1;
 }
 
-.sq {
-  position: relative;
+.stars-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.star-cell {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
   display: flex;
   align-items: center;
   justify-content: center;
-  user-select: none;
 }
 
-.sq.light {
-  background: #f0d9b5;
-}
-
-.sq.dark {
-  background: #b58863;
-}
-
-.sq.selected {
-  background: rgba(129, 182, 76, 0.72) !important;
-}
-
-.sq.last {
-  box-shadow: inset 0 0 0 999px rgba(155, 199, 0, 0.35);
-}
-
-.sq.clickable {
-  cursor: pointer;
-}
-
-.piece-img {
-  width: 84%;
-  height: 84%;
-  object-fit: contain;
-  position: relative;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.star-target {
-  position: absolute;
-  font-size: 28px;
-  z-index: 1;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+.star-emoji {
+  font-size: clamp(20px, 3.6vw, 34px);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
   animation: pulseStar 1.4s ease-in-out infinite;
 }
 
@@ -811,41 +753,6 @@ const boardSquares = computed(() => {
   50% { transform: scale(1.12); }
 }
 
-.move-dot {
-  width: 28%;
-  height: 28%;
-  border-radius: 50%;
-  background: rgba(20, 85, 30, 0.55);
-  z-index: 3;
-}
-
-.capture-ring {
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  border: 5px solid rgba(20, 85, 30, 0.55);
-  z-index: 3;
-}
-
-.coord-rank {
-  position: absolute;
-  top: 2px;
-  right: 3px;
-  font-size: 10px;
-  font-weight: 800;
-  color: rgba(0, 0, 0, 0.45);
-}
-
-.coord-file {
-  position: absolute;
-  bottom: 2px;
-  left: 3px;
-  font-size: 10px;
-  font-weight: 800;
-  color: rgba(0, 0, 0, 0.45);
-}
-
-/* МОДАЛКИ */
 .promo-overlay {
   position: absolute;
   inset: 0;
@@ -939,7 +846,6 @@ const boardSquares = computed(() => {
   cursor: pointer;
 }
 
-/* ПРАВА ПАНЕЛЬ */
 .info-panel {
   background: #211f1c;
   border: 1px solid #35322e;
@@ -1066,7 +972,7 @@ const boardSquares = computed(() => {
   .learn-wrap {
     grid-template-columns: 1fr;
   }
-  .chess-board {
+  .board-wrapper {
     max-width: 480px;
     margin: 0 auto;
   }
