@@ -581,7 +581,6 @@ onUnmounted(() => {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  user-drag: none;
   -webkit-user-drag: none;
 }
 

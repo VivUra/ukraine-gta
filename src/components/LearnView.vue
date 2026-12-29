@@ -1,6 +1,12 @@
 <script setup>
 import { ref, reactive, computed, watch } from 'vue'
+import { Chess } from 'chess.js'
 import ChessBoardWidget from './ChessBoardWidget.vue'
+import {
+  playLearnCorrect,
+  playLearnError,
+  playLearnFanfare
+} from '../utils/learnSounds.js'
 
 const props = defineProps({
   initialTab: {
@@ -19,7 +25,7 @@ watch(
   }
 )
 
-// === ПІДХОПЛЮЄМО НАЛАШТУВАННЯ ДОШКИ З ГРИ З БОТАМИ ===
+// === НАЛАШТУВАННЯ ДОШКИ З ГРИ З БОТАМИ ===
 const defaultSettings = {
   pieceStyle: 'neo',
   boardTheme: 'green',
@@ -64,10 +70,12 @@ const saveProgress = () => {
   } catch {}
 }
 
-// === ДАНІ ЕТАПУ «ШАХОВІ ФІГУРИ» ===
+// === ЕТАП 1: ШАХОВІ ФІГУРИ (1–6) ===
 const PIECES_STAGES = [
   {
     id: 'rook',
+    group: 'pieces',
+    mode: 'stars',
     number: 1,
     name: 'Тура',
     subtitle: 'Рухається прямими лініями',
@@ -97,6 +105,8 @@ const PIECES_STAGES = [
   },
   {
     id: 'bishop',
+    group: 'pieces',
+    mode: 'stars',
     number: 2,
     name: 'Слон',
     subtitle: 'Переміщається діагоналями',
@@ -126,6 +136,8 @@ const PIECES_STAGES = [
   },
   {
     id: 'queen',
+    group: 'pieces',
+    mode: 'stars',
     number: 3,
     name: 'Ферзь',
     subtitle: 'Ферзь = тура + слон',
@@ -155,6 +167,8 @@ const PIECES_STAGES = [
   },
   {
     id: 'king',
+    group: 'pieces',
+    mode: 'stars',
     number: 4,
     name: 'Король',
     subtitle: 'Найважливіша фігура',
@@ -179,6 +193,8 @@ const PIECES_STAGES = [
   },
   {
     id: 'knight',
+    group: 'pieces',
+    mode: 'stars',
     number: 5,
     name: 'Кінь',
     subtitle: 'Він ходить літерою «Г»',
@@ -203,6 +219,8 @@ const PIECES_STAGES = [
   },
   {
     id: 'pawn',
+    group: 'pieces',
+    mode: 'stars',
     number: 6,
     name: 'Пішак',
     subtitle: 'Ходить лише вперед',
@@ -237,6 +255,198 @@ const PIECES_STAGES = [
   }
 ]
 
+// === ЕТАП 2: ОСНОВИ (7–12) ===
+const BASICS_STAGES = [
+  {
+    id: 'capture',
+    group: 'basics',
+    mode: 'capture',
+    number: 7,
+    name: 'Взяття',
+    subtitle: 'З’їжте фігури противника',
+    icon: 'wR',
+    levels: [
+      {
+        fen: '8/8/5R2/8/5p2/8/8/8 w - - 0 1',
+        text: 'З’їжте чорні фігури та не втратьте своїх!'
+      },
+      {
+        fen: '5r2/1r6/5p2/8/3B4/8/8/8 w - - 0 1',
+        text: 'З’їжте чорні фігури та не втратьте своїх!'
+      },
+      {
+        fen: '5b2/6p1/5p2/3n4/8/6Q1/8/8 w - - 0 1',
+        text: 'З’їжте чорні фігури та не втратьте своїх!'
+      },
+      {
+        fen: '4b3/2p5/5q2/8/3p4/5N2/8/8 w - - 0 1',
+        text: 'З’їжте чорні фігури та не втратьте своїх!'
+      },
+      {
+        fen: '8/8/2p5/8/3N4/3p4/8/8 w - - 0 1',
+        text: 'Останній рівень взяття — заберіть усі чорні фігури!'
+      }
+    ]
+  },
+  {
+    id: 'protection',
+    group: 'basics',
+    mode: 'protection',
+    number: 8,
+    name: 'Захист',
+    subtitle: 'Захищайте ваші фігури',
+    icon: 'wK',
+    levels: [
+      {
+        fen: '8/8/8/4b3/8/8/2P5/R2K4 w - - 0 1',
+        text: 'Відведіть туру або захистіть її від загрози!'
+      },
+      {
+        fen: 'N2q4/8/8/8/8/8/8/6R1 w - - 0 1',
+        text: 'Захистіть вашу фігуру від нападу ферзя!'
+      },
+      {
+        fen: '8/8/1Bq5/8/2P5/8/8/8 w - - 0 1',
+        text: 'Захистіть слона або пішака!'
+      }
+    ]
+  },
+  {
+    id: 'combat',
+    group: 'basics',
+    mode: 'capture',
+    number: 9,
+    name: 'Битва',
+    subtitle: 'Застосуйте все разом',
+    icon: 'wQ',
+    levels: [
+      {
+        fen: 'r3k3/8/8/8/8/8/8/3RK3 w - - 0 1',
+        text: 'Використовуйте взяття та захист, щоб перемогти!'
+      }
+    ]
+  },
+  {
+    id: 'check',
+    group: 'basics',
+    mode: 'check',
+    number: 10,
+    name: 'Шах',
+    subtitle: 'Атака на короля',
+    icon: 'wR',
+    levels: [
+      {
+        fen: '4k3/8/2b5/8/8/8/8/4R3 w - - 0 1',
+        text: 'Нападіть на короля суперника за один хід!'
+      },
+      {
+        fen: '8/8/8/3k4/8/8/8/4Q3 w - - 0 1',
+        text: 'Зробіть шах королю суперника!'
+      },
+      {
+        fen: '3qk3/8/3p4/8/8/8/3B4/6r1 w - - 0 1',
+        text: 'Нападіть на короля суперника за один хід!'
+      },
+      {
+        fen: '8/2n2q2/8/4k3/8/2N1P3/3P2B1/8 w - - 0 1',
+        text: 'Знайдіть хід, що оголошує шах!'
+      },
+      {
+        fen: '6n1/1Nb1k3/2p5/8/8/8/8/8 w - - 0 1',
+        text: 'Нападіть на короля суперника за один хід!'
+      },
+      {
+        fen: '4k3/8/3n4/4N3/8/2R5/4Q3/8 w - - 0 1',
+        text: 'Зробіть шах королю суперника!'
+      },
+      {
+        fen: '4k3/8/8/8/8/8/8/4R2K w - - 0 1',
+        text: 'Останнє завдання етапу — поставте шах!'
+      }
+    ]
+  },
+  {
+    id: 'out-of-check',
+    group: 'basics',
+    mode: 'escape',
+    number: 11,
+    name: 'Відхід з-під шаха',
+    subtitle: 'Врятуйте короля',
+    icon: 'wK',
+    levels: [
+      {
+        fen: '2n5/5b2/8/2K5/8/8/2q5/8 w - - 0 1',
+        text: 'Вам слід захистити короля! Відійдіть або перекрийте шах.'
+      },
+      {
+        fen: '8/8/8/8/8/8/6r1/7K w - - 0 1',
+        text: 'Король не може врятуватися — знайдіть інший спосіб!'
+      },
+      {
+        fen: '8/8/8/3b4/8/4N3/Kbn5/2R5 w - - 0 1',
+        text: 'Захистіть короля — відступіть або заберіть атакуючу фігуру.'
+      },
+      {
+        fen: '3q4/8/8/8/8/8/4nb2/2QKBn1r w - - 0 1',
+        text: 'Вам слід захистити короля!'
+      },
+      {
+        fen: '8/8/8/2q5/8/5n2/2NK3r/3R4 w - - 0 1',
+        text: 'Виведіть короля з-під шаха або захистіть його!'
+      },
+      {
+        fen: '8/8/8/8/8/4N3/q4P2/2K1P3 w - - 0 1',
+        text: 'Урятуйте короля!'
+      },
+      {
+        fen: '8/8/8/8/8/8/4r3/3K4 w - - 0 1',
+        text: 'Останній рівень — відійдіть з-під шаха!'
+      }
+    ]
+  },
+  {
+    id: 'mate-in-one',
+    group: 'basics',
+    mode: 'mate',
+    number: 12,
+    name: 'Мат в один хід',
+    subtitle: 'Перемога за 1 хід',
+    icon: 'wQ',
+    levels: [
+      {
+        fen: '6rk/8/5N1P/8/8/8/8/8 w - - 0 1',
+        text: 'Атакуйте короля суперника так, щоб його не можна було захистити!'
+      },
+      {
+        fen: '2r1k3/8/8/8/8/8/8/1Q4K1 w - - 0 1',
+        text: 'Поставте мат в один хід!'
+      },
+      {
+        fen: '6k1/5ppp/8/8/8/8/8/3R2K1 w - - 0 1',
+        text: 'Знайдіть мат в один хід!'
+      },
+      {
+        fen: '2rb4/2k5/8/5N2/1Q6/8/8/8 w - - 0 1',
+        text: 'Поставте мат в один хід!'
+      },
+      {
+        fen: '3rkb2/2B5/2P2p2/4N3/8/B7/8/3R4 w - - 0 1',
+        text: 'Атакуйте короля суперника таким чином, щоб він не мав виходу!'
+      },
+      {
+        fen: 'b1kN4/n7/8/8/6B1/5b2/8/1RR5 w - - 0 1',
+        text: 'Поставте мат в один хід!'
+      },
+      {
+        fen: '2rb4/8/4b3/2N1Q3/5k2/4q3/8/4B3 w - - 0 1',
+        text: 'Фінальна задача — мат в один хід!'
+      }
+    ]
+  }
+]
+
+const ALL_STAGES = [...PIECES_STAGES, ...BASICS_STAGES]
+
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 const PRAISES = ['Чудово!', 'Так, так, так!', 'Прекрасно!', 'Добре!', 'Успіх.', 'Ви молодці!']
 
@@ -248,14 +458,19 @@ const stars = ref(new Set())
 const lastMove = ref(null)
 const movesCount = ref(0)
 const levelFeedback = ref('')
+const isLevelFailed = ref(false)
 const stageCompletedModal = ref(false)
 const pendingPromotion = ref(null)
 
 const activeStage = computed(() =>
-  PIECES_STAGES.find((s) => s.id === activeStageId.value) || PIECES_STAGES[0]
+  ALL_STAGES.find((s) => s.id === activeStageId.value) || ALL_STAGES[0]
 )
 const activeLevel = computed(() =>
   activeStage.value.levels[activeLevelIdx.value] || activeStage.value.levels[0]
+)
+
+const isChessJsMode = computed(() =>
+  ['check', 'escape', 'mate'].includes(activeStage.value.mode)
 )
 
 const getPieceImg = (code) =>
@@ -313,13 +528,14 @@ const loadLevel = (stageId, levelIdx) => {
   stageCompletedModal.value = false
   pendingPromotion.value = null
   levelFeedback.value = ''
+  isLevelFailed.value = false
   lastMove.value = null
   movesCount.value = 0
 
-  const stage = PIECES_STAGES.find((s) => s.id === stageId)
+  const stage = ALL_STAGES.find((s) => s.id === stageId)
   const lvl = stage.levels[levelIdx]
   boardMap.value = parseFenToMap(lvl.fen)
-  stars.value = new Set(lvl.stars)
+  stars.value = new Set(lvl.stars || [])
 }
 
 loadLevel('rook', 0)
@@ -378,8 +594,70 @@ const getLegalTargetsFor = (fromSq) => {
   return targets
 }
 
+const countBlackPieces = (map) =>
+  Object.values(map).filter((code) => code.startsWith('b')).length
+
+const completeLevelSuccess = () => {
+  levelFeedback.value = PRAISES[activeLevelIdx.value % PRAISES.length]
+  playLearnCorrect()
+
+  const prevDone = progressMap.value[activeStage.value.id] || 0
+  if (activeLevelIdx.value + 1 > prevDone) {
+    progressMap.value = {
+      ...progressMap.value,
+      [activeStage.value.id]: activeLevelIdx.value + 1
+    }
+    saveProgress()
+  }
+
+  setTimeout(() => {
+    if (activeLevelIdx.value + 1 < activeStage.value.levels.length) {
+      loadLevel(activeStage.value.id, activeLevelIdx.value + 1)
+    } else {
+      playLearnFanfare()
+      stageCompletedModal.value = true
+    }
+  }, 650)
+}
+
+const handleBasicsMove = ({ from, to, promotion }) => {
+  if (stageCompletedModal.value || isLevelFailed.value) return
+  try {
+    const ch = new Chess(currentFen.value)
+    const move = ch.move({ from, to, promotion: promotion || 'q' })
+    if (!move) return
+
+    const mode = activeStage.value.mode
+    let isCorrect = false
+
+    if (mode === 'check') isCorrect = ch.inCheck()
+    else if (mode === 'escape') isCorrect = !ch.inCheck()
+    else if (mode === 'mate') isCorrect = ch.isCheckmate()
+
+    lastMove.value = { from, to }
+    movesCount.value++
+    boardMap.value = parseFenToMap(ch.fen())
+
+    if (isCorrect) {
+      completeLevelSuccess()
+    } else {
+      isLevelFailed.value = true
+      playLearnError()
+    }
+  } catch {
+    isLevelFailed.value = true
+    playLearnError()
+  }
+}
+
 const handleBoardMove = ({ from, to, promotion }) => {
-  if (stageCompletedModal.value || pendingPromotion.value) return
+  if (stageCompletedModal.value || pendingPromotion.value || isLevelFailed.value) return
+
+  if (isChessJsMode.value) {
+    handleBasicsMove({ from, to, promotion })
+    return
+  }
+
   if (!isLegalLearnMove(from, to)) return
 
   const movingPiece = boardMap.value[from]
@@ -390,7 +668,11 @@ const handleBoardMove = ({ from, to, promotion }) => {
     return
   }
 
-  executeMove(from, to, movingPiece === 'wP' && rank === 8 ? `w${(promotion || 'q').toUpperCase()}` : movingPiece)
+  executeMove(
+    from,
+    to,
+    movingPiece === 'wP' && rank === 8 ? `w${(promotion || 'q').toUpperCase()}` : movingPiece
+  )
 }
 
 const executeMove = (from, to, finalPiece) => {
@@ -409,28 +691,21 @@ const executeMove = (from, to, finalPiece) => {
     stars.value = nextStars
   }
 
-  boardWidgetRef.value?.playSoundFile(wasCapture ? 'Звук взяття.mp3' : 'Звук ходу.mp3')
+  boardWidgetRef.value?.playSoundFile(wasCapture ? 'capture.mp3' : 'move.mp3')
 
-  if (stars.value.size === 0) {
-    levelFeedback.value = PRAISES[activeLevelIdx.value % PRAISES.length]
-
-    const prevDone = progressMap.value[activeStage.value.id] || 0
-    if (activeLevelIdx.value + 1 > prevDone) {
-      progressMap.value = {
-        ...progressMap.value,
-        [activeStage.value.id]: activeLevelIdx.value + 1
-      }
-      saveProgress()
-    }
-
-    setTimeout(() => {
-      if (activeLevelIdx.value + 1 < activeStage.value.levels.length) {
-        loadLevel(activeStage.value.id, activeLevelIdx.value + 1)
-      } else {
-        stageCompletedModal.value = true
-      }
-    }, 650)
+  const mode = activeStage.value.mode
+  if (mode === 'stars' && stars.value.size === 0) {
+    completeLevelSuccess()
+  } else if (mode === 'capture' && countBlackPieces(nextBoard) === 0) {
+    completeLevelSuccess()
+  } else if (mode === 'protection') {
+    completeLevelSuccess()
   }
+}
+
+const retryCurrentLevel = () => {
+  isLevelFailed.value = false
+  loadLevel(activeStage.value.id, activeLevelIdx.value)
 }
 
 const confirmPromotion = (type) => {
@@ -441,13 +716,13 @@ const confirmPromotion = (type) => {
 }
 
 const goNextStage = () => {
-  const idx = PIECES_STAGES.findIndex((s) => s.id === activeStageId.value)
-  const next = PIECES_STAGES[(idx + 1) % PIECES_STAGES.length]
+  const idx = ALL_STAGES.findIndex((s) => s.id === activeStageId.value)
+  const next = ALL_STAGES[(idx + 1) % ALL_STAGES.length]
   loadLevel(next.id, 0)
 }
 
 const getStageStarsCount = (stageId) => {
-  const stage = PIECES_STAGES.find((s) => s.id === stageId)
+  const stage = ALL_STAGES.find((s) => s.id === stageId)
   if (!stage) return 0
   const done = progressMap.value[stageId] || 0
   if (done >= stage.levels.length) return 3
@@ -495,9 +770,35 @@ const starOverlayStyle = (sq) => {
         </span>
       </button>
 
+      <div class="stages-head basics-head">
+        <span>🎯</span>
+        <span>Основи</span>
+      </div>
+
+      <button
+        v-for="stage in BASICS_STAGES"
+        :key="stage.id"
+        type="button"
+        class="stage-row"
+        :class="{ active: activeStageId === stage.id }"
+        @click="loadLevel(stage.id, 0)"
+      >
+        <img :src="getPieceImg(stage.icon)" :alt="stage.name" class="stage-mini-icon" />
+        <span class="stage-name">{{ stage.name }}</span>
+        <span class="stage-stars">
+          <span
+            v-for="n in 3"
+            :key="n"
+            :class="n <= getStageStarsCount(stage.id) ? 'star-on' : 'star-off'"
+          >
+            ★
+          </span>
+        </span>
+      </button>
+
       <div class="other-groups">
         <button type="button" class="other-btn" @click="emit('open-puzzles', 'rated')">
-          🧩 Основи та задачі
+          🧩 Задачі
         </button>
         <button type="button" class="other-btn" @click="emit('open-analysis')">
           🔍 Аналіз партій
@@ -512,9 +813,9 @@ const starOverlayStyle = (sq) => {
           ref="boardWidgetRef"
           :fen="currentFen"
           orientation="w"
-          :free-mode="true"
+          :free-mode="!isChessJsMode"
           :custom-legal-moves="getLegalTargetsFor"
-          :interactive="!stageCompletedModal && !pendingPromotion"
+          :interactive="!stageCompletedModal && !pendingPromotion && !isLevelFailed"
           allowed-color="w"
           :last-move="lastMove ? [lastMove.from, lastMove.to] : []"
           :sound-enabled="settings.soundEnabled"
@@ -529,7 +830,7 @@ const starOverlayStyle = (sq) => {
         />
 
         <!-- Прозорий оверлей зірок -->
-        <div class="stars-overlay">
+        <div v-if="stars.size > 0" class="stars-overlay">
           <div
             v-for="sq in Array.from(stars)"
             :key="sq"
@@ -564,7 +865,7 @@ const starOverlayStyle = (sq) => {
           <div class="complete-card">
             <div class="big-stars">★★★</div>
             <h3>Етап {{ activeStage.number }} завершено</h3>
-            <p>Вітаємо, ви навчилися ходити фігурою «{{ activeStage.name }}»!</p>
+            <p>Вітаємо, ви пройшли етап «{{ activeStage.name }}»!</p>
             <div class="complete-actions">
               <button type="button" class="btn-primary" @click="goNextStage">
                 ДАЛІ ЙТИ →
@@ -595,6 +896,13 @@ const starOverlayStyle = (sq) => {
       <div v-if="levelFeedback" class="praise-banner">
         <strong>{{ levelFeedback }}</strong>
         <div class="praise-stars">★★★</div>
+      </div>
+
+      <div v-else-if="isLevelFailed" class="fail-banner">
+        <strong>Задачу не вирішено!</strong>
+        <button type="button" class="btn-retry" @click="retryCurrentLevel">
+          ЩЕ РАЗ
+        </button>
       </div>
 
       <div v-else class="instruction-box">
@@ -642,11 +950,11 @@ const starOverlayStyle = (sq) => {
 <style scoped>
 .learn-wrap {
   display: grid;
-  grid-template-columns: 230px minmax(300px, 560px) 270px;
+  grid-template-columns: 240px minmax(300px, 560px) 270px;
   gap: 20px;
   justify-content: center;
   align-items: start;
-  max-width: 1180px;
+  max-width: 1200px;
   margin: 0 auto;
   padding: 24px 16px 40px;
   color: #ffffff;
@@ -671,17 +979,21 @@ const starOverlayStyle = (sq) => {
   border-bottom: 1px solid #2e2b27;
 }
 
+.basics-head {
+  border-top: 1px solid #2e2b27;
+}
+
 .stage-row {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 10px 14px;
   background: transparent;
   border: none;
   border-bottom: 1px solid #2a2824;
   color: #d6d3d1;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
   text-align: left;
@@ -698,8 +1010,8 @@ const starOverlayStyle = (sq) => {
 }
 
 .stage-mini-icon {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
 }
 
@@ -708,7 +1020,7 @@ const starOverlayStyle = (sq) => {
 }
 
 .stage-stars {
-  font-size: 12px;
+  font-size: 11.5px;
   letter-spacing: 1px;
 }
 
@@ -797,6 +1109,7 @@ const starOverlayStyle = (sq) => {
   text-align: center;
   max-width: 340px;
   width: 100%;
+  animation: popIn 0.22s ease-out;
 }
 
 .promo-card h3,
@@ -913,6 +1226,7 @@ const starOverlayStyle = (sq) => {
   padding: 14px;
   text-align: center;
   font-size: 20px;
+  animation: popIn 0.22s ease-out;
 }
 
 .praise-stars {
@@ -920,6 +1234,36 @@ const starOverlayStyle = (sq) => {
   font-size: 22px;
   letter-spacing: 4px;
   margin-top: 4px;
+}
+
+.fail-banner {
+  background: #dc5b42;
+  border-radius: 10px;
+  padding: 14px;
+  text-align: center;
+  color: #ffffff;
+  animation: popIn 0.2s ease-out;
+}
+
+.fail-banner strong {
+  display: block;
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+
+.btn-retry {
+  background: #ffffff;
+  color: #c2410c;
+  border: none;
+  border-radius: 7px;
+  padding: 7px 18px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+@keyframes popIn {
+  from { transform: scale(0.92); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 .instruction-box {
@@ -944,7 +1288,7 @@ const starOverlayStyle = (sq) => {
 
 .lvl-pill {
   flex: 1;
-  min-width: 36px;
+  min-width: 34px;
   height: 32px;
   border-radius: 6px;
   border: 1px solid #3c3a37;
