@@ -12,7 +12,7 @@ const props = defineProps({
   editorMode: { type: Boolean, default: false },
   editorTool: { type: String, default: 'w_q' },
   freeMode: { type: Boolean, default: false },
-  customLegalMoves: { type: Array, default: () => [] },
+  customLegalMoves: { type: [Array, Function], default: () => [] },
   soundEnabled: { type: Boolean, default: true },
   lightColor: { type: String, default: '#ebecd0' },
   darkColor: { type: String, default: '#739552' },
@@ -185,7 +185,10 @@ const canControlPiece = (piece) => {
 
 const computeLegalMovesFor = (sq) => {
   if (props.freeMode) {
-    if (props.customLegalMoves.length > 0) {
+    if (typeof props.customLegalMoves === 'function') {
+      return props.customLegalMoves(sq).map((to) => ({ from: sq, to }))
+    }
+    if (Array.isArray(props.customLegalMoves) && props.customLegalMoves.length > 0) {
       return props.customLegalMoves.map((to) => ({ from: sq, to }))
     }
     return []
@@ -272,7 +275,6 @@ const onBoardPointerDown = (e) => {
 
   if (!props.interactive) return
 
-  // Якщо вже вибрана фігура і клікнули на доступну клітинку для ходу
   if (
     props.moveMethod !== 'drag' &&
     selectedSquare.value &&
@@ -282,7 +284,6 @@ const onBoardPointerDown = (e) => {
     return
   }
 
-  // Підхоплюємо фігуру і запускаємо вільне перетягування по всій дошці
   if (cell.piece && canControlPiece(cell.piece)) {
     selectedSquare.value = cell.sq
     legalMovesList.value = computeLegalMovesFor(cell.sq)
@@ -331,7 +332,6 @@ const onWindowPointerUp = (e) => {
   hoverSquare.value = null
 
   const movedDist = Math.hypot(e.clientX - startX, e.clientY - startY)
-  // Якщо це був просто клік без зсуву — залишаємо фігуру виділеною для ходу кліком
   if (movedDist < 5) return
 
   const targetCell = getSquareFromCoords(e.clientX, e.clientY)
@@ -391,7 +391,6 @@ onUnmounted(() => {
           class="legal-ring"
         ></span>
 
-        <!-- ОРИГІНАЛЬНІ ФІГУРИ CHESS.COM (NEO / WOOD / CLASSIC / ALPHA) -->
         <div
           v-if="cell.piece"
           class="neo-piece"
@@ -409,7 +408,6 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- МЕНЮ ВИБОРУ ФІГУРИ ПРИ ПЕРЕТВОРЕННІ ПІШАКА -->
       <div v-if="pendingPromotion" class="promotion-backdrop" @pointerdown.stop @click="cancelPromotion">
         <div
           class="promotion-column-card"
@@ -436,7 +434,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- ФІГУРА ПІД КУРСОРОМ ПРИ ПЕРЕТЯГУВАННІ ПО ВСІЙ ДОШЦІ -->
     <div
       v-if="dragging"
       class="drag-ghost-piece"

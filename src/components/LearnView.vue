@@ -36,6 +36,9 @@ const settings = reactive({
   ...(savedRaw ? JSON.parse(savedRaw) : {})
 })
 
+// Перемикач показу можливих ходів у навчанні (увімкнено за замовчуванням)
+const showLegalMovesLearn = ref(true)
+
 const BOARD_THEMES = {
   green: { light: '#ebecd0', dark: '#739552' },
   icy: { light: '#dae9f4', dark: '#7395b5' },
@@ -240,7 +243,7 @@ const PRAISES = ['Чудово!', 'Так, так, так!', 'Прекрасно
 const boardWidgetRef = ref(null)
 const activeStageId = ref('rook')
 const activeLevelIdx = ref(0)
-const boardMap = ref({}) // { 'e1': 'wR', ... }
+const boardMap = ref({})
 const stars = ref(new Set())
 const lastMove = ref(null)
 const movesCount = ref(0)
@@ -321,7 +324,6 @@ const loadLevel = (stageId, levelIdx) => {
 
 loadLevel('rook', 0)
 
-// Перевірка легальності ходу в навчальному режимі
 const sqToCoords = (sq) => ({ f: FILES.indexOf(sq[0]), r: Number(sq[1]) - 1 })
 
 const isLegalLearnMove = (from, to) => {
@@ -363,6 +365,17 @@ const isLegalLearnMove = (from, to) => {
     return false
   }
   return false
+}
+
+const getLegalTargetsFor = (fromSq) => {
+  const targets = []
+  for (let r = 1; r <= 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const to = `${FILES[f]}${r}`
+      if (isLegalLearnMove(fromSq, to)) targets.push(to)
+    }
+  }
+  return targets
 }
 
 const handleBoardMove = ({ from, to, promotion }) => {
@@ -443,7 +456,6 @@ const getStageStarsCount = (stageId) => {
   return 0
 }
 
-// Позиція кожної зірки поверх дошки ChessBoardWidget (у %)
 const starOverlayStyle = (sq) => {
   const { f, r } = sqToCoords(sq)
   return {
@@ -493,7 +505,7 @@ const starOverlayStyle = (sq) => {
       </div>
     </aside>
 
-    <!-- ЦЕНТР: РІДНИЙ CHESSBOARDWIDGET (З DRAG & DROP, ЗВУКАМИ ТА ТЕМОЮ ЯК З БОТОМ) -->
+    <!-- ЦЕНТР: РІДНИЙ CHESSBOARDWIDGET -->
     <main class="board-stage">
       <div class="board-wrapper">
         <ChessBoardWidget
@@ -501,6 +513,7 @@ const starOverlayStyle = (sq) => {
           :fen="currentFen"
           orientation="w"
           :free-mode="true"
+          :custom-legal-moves="getLegalTargetsFor"
           :interactive="!stageCompletedModal && !pendingPromotion"
           allowed-color="w"
           :last-move="lastMove ? [lastMove.from, lastMove.to] : []"
@@ -511,11 +524,11 @@ const starOverlayStyle = (sq) => {
           :show-coordinates="settings.showCoordinates"
           :move-method="settings.moveMethod"
           :highlight-last-move="settings.highlightLastMove"
-          :show-legal-moves="settings.showLegalMoves"
+          :show-legal-moves="showLegalMovesLearn"
           @move="handleBoardMove"
         />
 
-        <!-- Прозорий оверлей зірок (не блокує drag-and-drop і кліки) -->
+        <!-- Прозорий оверлей зірок -->
         <div class="stars-overlay">
           <div
             v-for="sq in Array.from(stars)"
@@ -609,12 +622,23 @@ const starOverlayStyle = (sq) => {
         <span>Ходів: <strong>{{ movesCount }}</strong></span>
       </div>
 
+      <button
+        type="button"
+        class="btn-toggle-moves"
+        :class="{ active: showLegalMovesLearn }"
+        @click="showLegalMovesLearn = !showLegalMovesLearn"
+      >
+        <span>{{ showLegalMovesLearn ? '🟢' : '⚪' }} Показувати можливі ходи</span>
+        <strong>{{ showLegalMovesLearn ? 'УВІМК' : 'ВИМК' }}</strong>
+      </button>
+
       <button type="button" class="btn-reset" @click="loadLevel(activeStage.id, activeLevelIdx)">
         ↺ Скинути рівень
       </button>
     </aside>
   </div>
 </template>
+
 <style scoped>
 .learn-wrap {
   display: grid;
@@ -951,6 +975,37 @@ const starOverlayStyle = (sq) => {
 
 .stats-row strong {
   color: #ffffff;
+}
+
+.btn-toggle-moves {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #2b2926;
+  border: 1px solid #413d38;
+  color: #d6d3d1;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-toggle-moves.active {
+  background: rgba(129, 182, 76, 0.18);
+  border-color: #81b64c;
+  color: #ffffff;
+}
+
+.btn-toggle-moves strong {
+  font-size: 11px;
+  color: #a3e635;
+}
+
+.btn-toggle-moves:not(.active) strong {
+  color: #989795;
 }
 
 .btn-reset {
