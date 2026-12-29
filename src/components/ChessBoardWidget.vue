@@ -11,6 +11,8 @@ const props = defineProps({
   hintMove: { type: Array, default: () => [] }, // ['g1', 'f3']
   editorMode: { type: Boolean, default: false },
   editorTool: { type: String, default: 'w_q' },
+  freeMode: { type: Boolean, default: false },
+  customLegalMoves: { type: Array, default: () => [] },
   soundEnabled: { type: Boolean, default: true },
   lightColor: { type: String, default: '#ebecd0' },
   darkColor: { type: String, default: '#739552' },
@@ -177,10 +179,17 @@ const canControlPiece = (piece) => {
   if (!props.interactive || props.editorMode || !piece) return false
   if (props.allowedColor === 'none') return false
   if (props.allowedColor !== 'both' && piece.color !== props.allowedColor) return false
+  if (props.freeMode) return true
   return piece.color === boardState.value.turn
 }
 
 const computeLegalMovesFor = (sq) => {
+  if (props.freeMode) {
+    if (props.customLegalMoves.length > 0) {
+      return props.customLegalMoves.map((to) => ({ from: sq, to }))
+    }
+    return []
+  }
   try {
     const ch = new Chess(props.fen)
     return ch.moves({ square: sq, verbose: true })
@@ -203,6 +212,13 @@ const getSquareFromCoords = (clientX, clientY) => {
 }
 
 const triggerPromotionOrMove = (fromSq, toSq) => {
+  if (props.freeMode) {
+    selectedSquare.value = null
+    legalMovesList.value = []
+    emit('move', { from: fromSq, to: toSq })
+    return true
+  }
+
   const matching = legalMovesList.value.filter((m) => m.from === fromSq && m.to === toSq)
   if (matching.length === 0) return false
 
@@ -260,7 +276,7 @@ const onBoardPointerDown = (e) => {
   if (
     props.moveMethod !== 'drag' &&
     selectedSquare.value &&
-    legalTargetSquares.value.includes(cell.sq)
+    (props.freeMode ? cell.sq !== selectedSquare.value : legalTargetSquares.value.includes(cell.sq))
   ) {
     triggerPromotionOrMove(selectedSquare.value, cell.sq)
     return
